@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.8" />
+    <PackageReference Include="System.Management" Version="10.0.0" />
+    <EmbeddedResource Include="Sql\*.sql" />
+    <InternalsVisibleTo Include="Tests" /><InternalsVisibleTo Include="InstallerWorker" />
+  </ItemGroup>
+</Project>
+

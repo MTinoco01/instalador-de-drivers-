@@ -1,0 +1,137 @@
+using System.Diagnostics;
+using System.Net.NetworkInformation;
+using System.Reflection.PortableExecutable;
+using System.Buffers.Binary;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace Core;
+
+public static class Diagnostics
+{
+    public static string Report(Snapshot scan)
+    {
+        var text=new StringBuilder();
+        foreach(var (label,classes) in new (string,string[])[]{
+            ("Áudio",["MEDIA","AudioEndpoint"]),("Rede",["Net"]),("Vídeo e monitores",["Display","Monitor"])})
+        {
+            text.AppendLine(label);
+            foreach(var d in scan.Devices.Where(d=>d.Presence==Presence.Present && classes.Contains(d.ClassName,StringComparer.OrdinalIgnoreCase)))
+                text.AppendLine($"  {d.Name} · {d.Diagnosis} · {d.DriverVersion??"versão indisponível"}");
+        }
+        text.AppendLine("\nInterfaces de rede");
+        foreach(var nic in NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.NetworkInterfaceType!=NetworkInterfaceType.Loopback))
+        {
+            var ip=nic.GetIPProperties();
+            text.AppendLine($"  {nic.Name} · {nic.OperationalStatus} · {ip.UnicastAddresses.Count} endereços · {ip.GatewayAddresses.Count} gateways · {ip.DnsAddresses.Count} servidores DNS");
+        }
+        text.AppendLine("\nRuntimes registrados");
+        foreach(var view in new[]{RegistryView.Registry32,RegistryView.Registry64})
+        {
+            using var machine=RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,view);
+            foreach(var arch in new[]{"x86","x64","arm64"})
+            {
+                using var vc=machine.OpenSubKey(@"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\"+arch);
+                if(vc?.GetValue("Installed") is 1) text.AppendLine($"  Visual C++ {arch} · {vc.GetValue("Version")}");
+                using var dot=machine.OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\"+arch+@"\sharedfx");
+                if(dot==null) continue;
+                foreach(var name in dot.GetSubKeyNames())
+                {
+                    using var fx=dot.OpenSubKey(name);
+                    text.AppendLine($"  {name} {arch} · {string.Join(", ",fx?.GetValueNames()??[])}");
+                }
+            }
+        }
+        return text.ToString();
+    }
+    // Lê diretórios PE de importação normal e tardia sem carregar DLLs do jogo.
+    public static string Inspect(string path)
+    {
+        using var file=File.OpenRead(path);
+        using var pe=new PEReader(file);
+        var headers=pe.PEHeaders;
+        var h=headers.PEHeader??throw new BadImageFormatException();
+        string arch=headers.CoffHeader.Machine switch {Machine.I386=>"x86",Machine.Amd64=>"x64",Machine.Arm64=>"arm64",_=>"outra"};
+        string win=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        string system=Path.Combine(win,arch=="x86"?"SysWOW64":"System32");
+        var output=new StringBuilder($"Arquitetura do aplicativo · {arch}\nA busca local cobre a pasta do aplicativo e a pasta de sistema. API sets, WinSxS e carregamento dinâmico podem resolver outros nomes.\n");
+        void Read(DirectoryEntry dir,bool delay)
+        {
+            if(dir.RelativeVirtualAddress==0) return;
+            int size=delay?32:20;
+            if(dir.Size<size || dir.Size>size*8192) throw new BadImageFormatException();
+            var bytes=pe.GetSectionData(dir.RelativeVirtualAddress).GetContent(0,dir.Size).ToArray();
+            for(int i=0;i+size<=bytes.Length;i+=size)
+            {
+                var row=bytes.AsSpan(i,size);
+                if(row.IndexOfAnyExcept((byte)0)<0) break;
+                uint address=BinaryPrimitives.ReadUInt32LittleEndian(row[(delay?4:12)..]);
+                int rva=delay && (row[0]&1)==0?checked((int)(address-h.ImageBase)):checked((int)address);
+                var data=pe.GetSectionData(rva);
+                var b=data.GetContent(0,Math.Min(data.Length,260)).ToArray();
+                int end=Array.IndexOf(b,(byte)0);
+                if(end<1) throw new BadImageFormatException();
+                string name=Encoding.ASCII.GetString(b,0,end);
+                if(name!=Path.GetFileName(name) || name.IndexOfAny(Path.GetInvalidFileNameChars())>=0) throw new BadImageFormatException();
+                bool found=File.Exists(Path.Combine(Path.GetDirectoryName(path)!,name)) || File.Exists(Path.Combine(system,name));
+                string family=name.ToLowerInvariant() switch {
+                    var n when n.StartsWith("vcruntime") || n.StartsWith("msvcp")=>" · Visual C++",
+                    var n when n.StartsWith("d3dx") || n.StartsWith("xinput1_3") || n.StartsWith("xaudio2_7")=>" · DirectX legado",
+                    "mscoree.dll"=>" · .NET Framework",_=>""};
+                output.AppendLine($"{name} · {(delay?"tardia":"direta")} · {(found?"arquivo localizado":"não localizado nas pastas consultadas")}{family}");
+            }
+        }
+        Read(h.ImportTableDirectory,false);Read(h.DelayImportTableDirectory,true);
+        return output.ToString();
+    }
+}
+public record GameApp(int Pid,long Started,string Name)
+{
+    public override string ToString()=>$"{Name} · PID {Pid}";
+}
+public static class GameBoost
+{
+    record Undo(GameApp App,ProcessPriorityClass Before);
+    static string FileName=>Path.Combine(Storage.UserRoot,"boost.json");
+    public static bool Pending=>File.Exists(FileName);
+    public static GameApp[] Apps()
+    {
+        int session=Process.GetCurrentProcess().SessionId;
+        var apps=new List<GameApp>();
+        foreach(var p in Process.GetProcesses()) using(p)
+        try
+        {
+            if(p.Id!=Environment.ProcessId && p.SessionId==session && p.MainWindowHandle!=0 &&
+                p.PriorityClass==ProcessPriorityClass.Normal && !p.ProcessName.Equals("explorer",StringComparison.OrdinalIgnoreCase))
+                apps.Add(new(p.Id,p.StartTime.ToUniversalTime().Ticks,p.ProcessName));
+        }
+        catch(Exception e) when(e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException){}
+        return apps.OrderBy(a=>a.Name).ToArray();
+    }
+    static bool Same(Process p,GameApp app)=>p.SessionId==Process.GetCurrentProcess().SessionId &&
+        p.StartTime.ToUniversalTime().Ticks==app.Started && p.ProcessName==app.Name;
+    public static void Begin(GameApp app)
+    {
+        if(Pending || !Apps().Contains(app)) throw new InvalidOperationException("Atualize a lista ou restaure a sessão anterior.");
+        using var p=Process.GetProcessById(app.Pid);
+        if(!Same(p,app) || p.PriorityClass!=ProcessPriorityClass.Normal) throw new InvalidOperationException("Processo alterado.");
+        Directory.CreateDirectory(Storage.UserRoot);
+        using(var f=new FileStream(FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+        {JsonSerializer.Serialize(f,new Undo(app,p.PriorityClass));f.Flush(true);}
+        p.PriorityClass=ProcessPriorityClass.BelowNormal;
+    }
+    public static void End()
+    {
+        if(!Pending) return;
+        var undo=JsonSerializer.Deserialize<Undo>(File.ReadAllBytes(FileName))??throw new InvalidDataException();
+        if(undo.Before!=ProcessPriorityClass.Normal) throw new InvalidDataException();
+        try
+        {
+            using var p=Process.GetProcessById(undo.App.Pid);
+            if(Same(p,undo.App) && p.PriorityClass==ProcessPriorityClass.BelowNormal) p.PriorityClass=undo.Before;
+        }
+        catch(ArgumentException){} // PID já encerrado.
+        File.Delete(FileName);
+    }
+}
