@@ -3,10 +3,37 @@ using Microsoft.Data.Sqlite;
 using System.Text.Json;
 using static ScannerCases;
 
-ScannerCases.Run(); UpdateCases.Run(); CatalogLookupCases.Run(); Suite.Run();
+if(args is ["--pipe-client",var nonce,var parent]){await PipeCases.Client(nonce,uint.Parse(parent));return;}
+if(args is ["--wal-writer",var token]){CrashCases.Writer(Guid.ParseExact(token,"N"));return;}
+int api=Array.IndexOf(args,"--catalog-dir");
+string? catalogDir=api<0?null:Path.GetFullPath(args[api+1]);
+if(args.Contains("--require-current-sqlite"))
+{
+    var actual=Storage.SqliteVersion();
+    if(actual<new Version(3,54,1) || !Storage.MeetsSqliteMinimum(actual))
+    {
+        Console.Error.WriteLine($"SQLite carregado {actual}. Esta publicação exige 3.54.1 ou superior.");
+        Environment.ExitCode=2;
+        return;
+    }
+    Console.WriteLine($"SQLite carregado e validado · {actual}");
+}
+try
+{
+    PipeCases.Run().GetAwaiter().GetResult();
+    WindowsCases.Run(); ScannerCases.Run(); UpdateCases.Run(); CatalogLookupCases.Run();
+    BatchCases.Run().GetAwaiter().GetResult(); CrashCases.Run(); Suite.Run(catalogDir);
+}
+catch(Exception ex)
+{
+    Console.Error.WriteLine(ex);
+    Environment.ExitCode=1;
+    return;
+}
 string root=Directory.CreateTempSubdirectory("Atualizador-").FullName;
 try
 {
+    RecoveryCases.Run(root);
     foreach (var kind in Enum.GetValues<Database>())
     {
         using var db=Storage.Open(kind,root);

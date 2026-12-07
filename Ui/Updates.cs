@@ -29,6 +29,7 @@ public partial class MainWindow
         var bar=Bar(p);
         Add(bar,new Button{Content="Consultar online",Padding=new Thickness(13,8,13,8)}).Click+=CheckOnline;
         Add(bar,new Button{Content="Consultar cache local",Padding=new Thickness(13,8,13,8)}).Click+=async (_,_)=>await SearchOffers(false);
+        Add(bar,new Button{Content="Pesquisar vários dispositivos",Padding=new Thickness(13,8,13,8)}).Click+=OpenBatch;
         Add(bar,cancelWait).Click+=(_,_)=>waiting?.Cancel();
         Add(p,queryState); Add(p,totals);
         foreach(var (caption,path,width) in new[]{("Dispositivo","Name",235),("Instalada","Installed",120),("No título","Offered",125),("Data da oferta","Date",112),("ID","Match",135),("Avaliação","Assessment",190),("Fornecedor","Provider",160)})

@@ -25,7 +25,7 @@ function Find-Tools {
 if(!(Get-Command dotnet.exe -ErrorAction Ignore) -or !(& dotnet --list-sdks | Where-Object {$_ -match '^10\.'})){throw 'Instale o SDK .NET 10.'}
 $ms=Find-Tools
 Write-Host "Plataforma $arch. SDK .NET encontrado."
-if([Environment]::OSVersion.Version.Build -lt 22000){Write-Warning "Windows 10 detectado. A compilação pode ser testada, mas o executor de drivers exige Windows 11."}
+Write-Host "Windows build $([Environment]::OSVersion.Version.Build). O executor verifica a plataforma e os comandos do PnPUtil antes de alterar drivers."
 if(!$ms){
     Write-Host 'Faltam ferramentas MSVC ou Windows SDK.'
     if($CheckOnly){exit 2}

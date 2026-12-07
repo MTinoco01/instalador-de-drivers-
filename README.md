@@ -1,4 +1,44 @@
-# Atualizador para Windows x64
+# Atualizador para Windows 10 e 11
+
+## Pesquisa para vários dispositivos
+
+Abra **Atualizações → Pesquisar vários dispositivos**. A lista usa o inventário disponível na abertura da janela. Feche e reabra a pesquisa após conectar outro dispositivo. Filtre por problema PnP ou ausência de INF, ou selecione os itens individualmente. A lista começa com todos os presentes que têm ID pesquisável.
+
+Por padrão a consulta usa o primeiro ID de hardware válido por dispositivo. Para ampliar a busca, marque **Consultar todos os IDs de cada dispositivo**. Confira os IDs antes de autorizar o envio à Microsoft. A pesquisa lê a primeira página por ID e agrupa pacotes pelo identificador da publicação. Uma ocorrência exige conferência do INF antes de decidir sobre instalação.
+
+A busca pausa após três falhas consecutivas. **Pesquisar pendentes e falhas** reutiliza consultas concluídas na sessão. **Consultar novamente** atualiza também as anteriores. O relatório JSON contém identificadores locais, horários, erros e resultados. Revise esses dados antes de compartilhar. Nenhum driver é instalado pela pesquisa.
+
+## Testes locais
+
+Execute **Testar.cmd** para repetir os testes. Quando existe uma publicação nativa validada, o script confere a DLL e executa a suíte nativa Release. Caso contrário, executa a suíte gerenciada. O catálogo de teste usa uma porta temporária em 127.0.0.1, um INF fictício e uma chave descartável. O teste de interrupção encerra apenas o gravador que ele próprio iniciou. A validação de cópia escolhe um pacote OEM instalado e altera somente uma cópia temporária. Se não existir pacote OEM exportável, essa verificação falhará. Nenhum teste instala drivers.
+
+O comando verifica a versão selecionada. A aprovação da suíte não comprova que o SQLite foi atualizado. O processo de publicação também verifica a versão mínima com --require-current-sqlite.
+
+## Atualizar o SQLite da versão gerenciada
+
+Feche o Atualizador e o catálogo local. Execute **Atualizar-SQLite.cmd** na raiz do projeto com acesso ao NuGet. O script usa o SDK .NET 10 e PowerShell 7, sem elevação. O projeto usa Microsoft.Data.Sqlite.Core 10.0.8, SQLitePCLRaw.bundle_e_sqlite3 3.0.5 e o pacote SQLite 3.54.1 do NuGet público.
+
+A compilação ocorre em uma pasta separada. Antes de publicar, o script confere a versão carregada, executa os testes e compara os hashes das bibliotecas. O aplicativo anterior continua disponível se a obtenção ou os testes falharem. A substituição preserva dist-managed/Dados e guarda os arquivos substituídos em artifacts/sqlite-*/anterior. Em caso de erro durante a cópia, tenta desfazer as substituições. Uma queda de energia nessa etapa pode exigir recuperação manual.
+
+Para usar uma pasta local com os pacotes NuGet e suas dependências, execute no PowerShell 7:
+
+    .\Atualizar-SQLite.ps1 -FonteLocal C:\PacotesNuGet
+
+O comando atualiza a versão gerenciada. Para atualizar uma instalação nativa, recompile e provisione o conjunto completo após validar as dependências. O script não altera drivers nem substitui o SQLite do Windows.
+
+## Antes de instalar
+
+Selecione um dispositivo e use **Backups → Verificar requisitos de instalação**. O relatório é local e não solicita UAC. A interface e o executor reconhecem Windows 10 cliente nas builds 19041 a 19045 e Windows 11 cliente a partir da build 22000. O processo precisa corresponder à arquitetura x64 ou ARM64 do sistema. A compatibilidade de plataforma não garante a aprovação de um pacote. O perfil testado em modo gerenciado é Windows 10 22H2 x64.
+
+O executor verifica a versão do SQLite carregado. A edição gerenciada foi atualizada e testada com SQLite 3.54.1. O mínimo adotado para CVE-2025-6965 é 3.50.2. Consulte o [aviso de segurança](https://github.com/advisories/GHSA-2m69-gcr7-jv3q). A versão do pacote NuGet e a versão do mecanismo SQLite são diferentes.
+
+Para preparar a compilação C++, execute Preparar-Nativo.cmd. Se o download estiver indisponível, coloque o instalador oficial vs_BuildTools.exe junto ao script. O script confere a assinatura antes da instalação. O instalador também precisa dos componentes MSVC e Windows SDK disponíveis.
+
+### Recuperação assistida
+
+- Após RebootPending ou interrupção durante uma alteração, reinicie e use **Backups → Reconciliar operações**. O auxiliar procura uma inicialização posterior no log Sistema e confere novamente o vínculo. A reconciliação não repete a instalação.
+- RollbackPending bloqueia novas instalações. Use o identificador de backup do histórico para solicitar a restauração dirigida. O auxiliar pede confirmação e verifica o resultado antes de registrar RolledBack.
+- Se faltar a evidência de inicialização, o ponto não tiver encerramento comprovado ou o backup estiver indisponível, preserve o histórico e os arquivos de recuperação para revisão manual. Operações antigas podem não ter o marcador de inicialização.
 
 Execute Abrir.cmd na pasta do projeto. O modo gerenciado agora recebe notificações PnP por CfgMgr32 e verifica assinaturas incorporadas com WinVerifyTrust diretamente pelo Windows. A política de revogação pode precisar de rede. Uma falha de validação não comprova corrupção.
 
@@ -14,15 +54,17 @@ Execute Abrir.cmd na pasta do projeto. O modo gerenciado agora recebe notificaç
 - Em Resultados, Comparar todos os presentes procura alternativas no catálogo local. Nenhuma instalação é iniciada.
 - Em Diagnóstico, Verificar assinatura consulta a confiança do Windows no arquivo escolhido. O teste não comprova a associação de um SYS a um CAT externo.
 
-Instalação, restauração administrativa e remoção de dispositivos continuam restritas ao executor para Windows 11. O instalador das ferramentas C++ exige conexão com a Microsoft.
+Para instalar ou restaurar, o executor confere /export-driver e /add-driver na ajuda do PnPUtil local. A remoção exige /export-driver e /remove-device. Cada INF permanece sujeito aos limites de build e arquitetura. O instalador das ferramentas C++ exige conexão com a Microsoft.
 
 ## Preparar a DLL nativa
+
+O projeto C++20 seleciona explicitamente o conjunto de ferramentas v143 do Visual Studio 2022 em x64 e ARM64. Se aparecer MSB8020 citando v100, confira se está compilando a versão atual de NativeBridge.vcxproj. Para recompilar usando os pacotes NuGet locais, execute ./Preparar-Nativo.ps1 -Offline no PowerShell 7.
 
 Abra **Preparar-Nativo.cmd** como usuário comum. O iniciador procura MSVC e Windows SDK. Se faltarem, baixa o instalador oficial do Visual Studio Build Tools 2022, verifica a assinatura da Microsoft e solicita UAC para instalar as ferramentas C++. A instalação requer internet e espaço em disco. Não reinicia o Windows automaticamente. Se o download falhar, coloque o [instalador oficial](https://aka.ms/vs/17/release/vs_BuildTools.exe) na raiz do projeto com o nome vs_BuildTools.exe e abra o iniciador novamente.
 
 Depois da instalação, o script compila a DLL, publica os executáveis e testa as funções exportadas, SHA-256, rejeição de arquivo sem assinatura e notificações PnP. Abrir.cmd só prioriza a versão nativa após os testes locais. O marcador não comprova segurança de instalação, rollback ou compatibilidade de hardware. O script não provisiona o auxiliar elevado e não instala drivers.
 
-A versão nativa usa a pasta de dados padrão do usuário. O catálogo gerenciado anterior continua em dist-managed/Dados. Para voltar à versão gerenciada, abra dist-managed/Ui.exe diretamente. O executor de mutações exige Windows 11. A máquina atual usa Windows 10 x64. Nenhum bloqueio de plataforma foi removido.
+No projeto, a versão nativa em dist reutiliza dist-managed/Dados quando encontra Atualizador.sln e dist-managed/portable.flag. Uma instalação separada usa a pasta padrão do usuário. O marcador portable.flag na própria pasta do executável tem precedência. Para voltar à versão gerenciada, abra dist-managed/Ui.exe diretamente. A aba Backups identifica o Windows e informa quais componentes ainda faltam. Os atalhos abrem o Windows Update e o Gerenciador de Dispositivos.
 
 # Versão executável x64
 
@@ -87,9 +129,13 @@ Os bancos catalog.db e inventory.db, pacotes, preferências e logs ficam em %Loc
 
 ### Operações administrativas em laboratório
 
-Somente após revisar a distribuição e testar em uma VM com snapshot, o script Provisionar-Laboratorio.ps1 pode copiar uma compilação confiável para uma pasta nova em Arquivos de Programas. Execute apenas esse provisionamento em terminal administrativo. Feche o terminal e abra a cópia de Ui.exe como usuário comum. A UI solicita UAC para o auxiliar, que exige o mesmo SID e sessão. Confira a impressão da chave no primeiro uso. O script não registra serviço permanente.
+Execute **Configurar-Auxiliar.cmd** como usuário comum a partir de uma cópia confiável do projeto. A janela do Windows solicita elevação para provisionar os executáveis em Arquivos de Programas. Confira a origem antes de confirmar. O manifesto SHA-256 local detecta divergências em relação à compilação testada. Quem puder modificar o código e o manifesto também poderá substituí-los. A distribuição de desenvolvimento ainda não tem assinatura de editor.
 
-O auxiliar mantém operações e backups em %ProgramData%\Atualizador. Exige Windows 11 nativo, classe permitida, backup OEM exportável, assinatura e associação ao CAT, novo ponto de restauração comprovado e autorização explícita. O estágio usa pnputil. O vínculo individual usa DiInstallDevice. O retorno ao pacote anterior usa o ID de backup e nova confirmação. A aba Backups permite consultar e reconciliar após interrupção. Nunca reinicia automaticamente.
+O instalador aceita somente a lista de arquivos prevista, confere os hashes antes e depois da cópia e recusa substituir uma instalação diferente. A interface volta a abrir como usuário comum. Nas próximas vezes, execute **Abrir-Instalado.cmd** para usar a cópia protegida. **Abrir.cmd** continua abrindo o projeto. A cópia instalada usa o catálogo e as preferências em %LocalAppData%\Atualizador. O histórico portátil permanece no projeto e não é migrado automaticamente.
+
+Na cópia instalada, abra **Backups → Testar auxiliar · UAC**. Confirme com a mesma conta. O diagnóstico verifica o canal autenticado, a plataforma, SQLite, a DLL, o log de inicialização, o PnPUtil e a leitura dos pontos existentes. Esse teste não cria pontos nem altera drivers. Valide a instalação e a reversão de pacotes em uma VM com snapshot antes de usar essas operações no computador principal.
+
+O auxiliar mantém operações e backups em %ProgramData%\Atualizador. Exige Windows 10 ou 11 na matriz acima, processo nativo, classe permitida, backup OEM exportável, assinatura e associação ao CAT, novo ponto de restauração comprovado e autorização explícita. O estágio usa pnputil. O vínculo individual usa DiInstallDevice. O retorno ao pacote anterior usa o ID de backup e nova confirmação. A aba Backups permite consultar e reconciliar após interrupção. Nunca reinicia automaticamente.
 
 Dispositivos sem pacote OEM exportável, incluindo muitos casos de código 28, permanecem apenas para diagnóstico e pesquisa. Não desative as verificações para contornar esse bloqueio.
 

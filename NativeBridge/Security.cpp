@@ -54,9 +54,10 @@ LONG trust(GUID action,WINTRUST_DATA& data){
     data.fdwRevocationChecks=WTD_REVOKE_WHOLECHAIN;
     data.dwProvFlags=WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT|WTD_DISABLE_MD2_MD4;
     data.dwStateAction=WTD_STATEACTION_VERIFY;
-    auto result=WinVerifyTrust(INVALID_HANDLE_VALUE,&action,&data);
+    const HWND noWindow=static_cast<HWND>(INVALID_HANDLE_VALUE);
+    auto result=WinVerifyTrust(noWindow,&action,&data);
     data.dwStateAction=WTD_STATEACTION_CLOSE;
-    WinVerifyTrust(INVALID_HANDLE_VALUE,&action,&data);
+    WinVerifyTrust(noWindow,&action,&data);
     return result;
 }
 }

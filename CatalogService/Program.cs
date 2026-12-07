@@ -18,7 +18,14 @@ builder.Logging.ClearProviders();
 var app=builder.Build();
 using(var db=Storage.Open(Database.Catalog,Storage.UserRoot)) {}
 using var signingKey=passwordMode?PasswordKey.Open():Manifests.LocalKey();
-T Publish<T>(Func<ECDsa,long,CatalogView,T> action)=>Manifests.Publish(action,signingKey,passwordMode?"password-":"");
+// Serialize revision writes and signing within this server. The file lock still protects other processes.
+using var publications=new SemaphoreSlim(1,1);
+async Task<IResult> Publish(CancellationToken ct,Func<ECDsa,long,CatalogView,IResult> action)
+{
+    await publications.WaitAsync(ct);
+    try{return Manifests.Publish(action,signingKey,passwordMode?"password-":"");}
+    finally{publications.Release();}
+}
 app.Use(async (ctx,next)=>{
     if(ctx.Request.Host.Host!="127.0.0.1" || ctx.Request.Host.Port!=port ||
         ctx.Request.Headers.ContainsKey("Origin") || ctx.Connection.RemoteIpAddress?.Equals(IPAddress.Loopback)!=true)
@@ -32,12 +39,12 @@ app.Use(async (ctx,next)=>{
 });
 IResult Response<T>(ECDsa key,long rev,string route,T data)=>
     Results.Json(Manifests.Sign(key,rev,route,data,DateTimeOffset.UtcNow),Manifests.Wire);
-app.MapGet("/v1/index",()=>Publish((key,rev,v)=>Response(key,rev,"/v1/index",new {
+app.MapGet("/v1/index",(CancellationToken ct)=>Publish(ct,(key,rev,v)=>Response(key,rev,"/v1/index",new {
     channel="local",minimumClient="1.0.0",catalogSha256=Manifests.Hash(v),revocationsSha256=Manifests.Hash(v.Revocations),
     releases=v.Targets.GroupBy(t=>t.Release).Select(g=>new{id=g.Key,sha256=Manifests.Hash(g.ToArray())}).ToArray()
 })));
-app.MapGet("/v1/revocations",()=>Publish((key,rev,v)=>Response(key,rev,"/v1/revocations",v.Revocations)));
-app.MapGet("/v1/releases/{id}",(string id)=>Publish((key,rev,v)=>{
+app.MapGet("/v1/revocations",(CancellationToken ct)=>Publish(ct,(key,rev,v)=>Response(key,rev,"/v1/revocations",v.Revocations)));
+app.MapGet("/v1/releases/{id}",(string id,CancellationToken ct)=>Publish(ct,(key,rev,v)=>{
     var targets=v.Targets.Where(t=>t.Release==id).ToArray();
     return targets.Length==0?Results.NotFound():Response(key,rev,"/v1/releases/"+id,new {
         targets,license="Consultar licença do fornecedor",mirror="local:sha256/"+targets[0].Hash,
@@ -48,7 +55,7 @@ app.MapPost("/v1/matches",async (HttpRequest request,CancellationToken ct)=>{
     if(!request.HasJsonContentType()) return (IResult)Results.StatusCode(415);
     var q=await JsonSerializer.DeserializeAsync<MatchRequest>(request.Body,Manifests.Wire,ct)??throw new JsonException();
     q.Validate();
-    return Publish((key,rev,v)=>Response(key,rev,"/v1/matches",new {
+    return await Publish(ct,(key,rev,v)=>Response(key,rev,"/v1/matches",new {
         requestSha256=Manifests.Hash(q),matches=Matching.Rank(q,v.Targets,v.Revocations,DateTimeOffset.UtcNow)
     }));
 });

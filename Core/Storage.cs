@@ -8,9 +8,30 @@ public enum Database { Catalog = 0x41544341, Operations = 0x41544f50, Inventory 
 
 public static class Storage
 {
-    public static string UserRoot => File.Exists(Path.Combine(AppContext.BaseDirectory,"portable.flag"))
-        ? Path.Combine(AppContext.BaseDirectory,"Dados")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Atualizador");
+    public static Version SqliteVersion()
+    {
+        using var db=new SqliteConnection("Data Source=:memory:;Pooling=False");
+        db.Open();
+        return Version.Parse(db.ServerVersion);
+    }
+    public static bool MeetsSqliteMinimum(Version version)=>version>=new Version(3,50,2);
+
+    public static string UserRoot { get; } = ResolveUserRoot(AppContext.BaseDirectory,
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+    internal static string ResolveUserRoot(string application,string local)
+    {
+        var app=new DirectoryInfo(application);
+        if(File.Exists(Path.Combine(app.FullName,"portable.flag")))return Path.Combine(app.FullName,"Dados");
+        // Both project builds use the existing portable inventory. Installed copies keep per-user storage.
+        if(app.Name.Equals("dist",StringComparison.OrdinalIgnoreCase) && app.Parent is DirectoryInfo project &&
+            File.Exists(Path.Combine(project.FullName,"Atualizador.sln")))
+        {
+            var managed=Path.Combine(project.FullName,"dist-managed");
+            if(File.Exists(Path.Combine(managed,"portable.flag")))return Path.Combine(managed,"Dados");
+        }
+        return Path.Combine(local,"Atualizador");
+    }
     internal static readonly JsonSerializerOptions Json = new()
     {
         Converters = { new JsonStringEnumConverter() }, MaxDepth = 32

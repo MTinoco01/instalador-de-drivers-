@@ -9,7 +9,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Core;
 
-public enum ActionKind { Install, Restore, History, Reconcile, RemoveAbsent }
+public enum ActionKind { Install, Restore, History, Reconcile, RemoveAbsent, Probe }
 public record Request(int Protocol,string Nonce,ActionKind Action,Guid Operation,string Instance,string Target,
     string Baseline,string Key,long Bytes,int ManifestBytes,DateTimeOffset Expires);
 public record Reply(bool Ok,string Message);
@@ -29,6 +29,30 @@ public static class Broker
     [DllImport("advapi32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
     static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string s,uint version,out nint descriptor,nint size);
     [DllImport("kernel32.dll")] static extern nint LocalFree(nint memory);
+    internal static void Validate(Request r,string nonce,DateTimeOffset now)
+    {
+        bool install=r.Action==ActionKind.Install;
+        bool signed=install || r.Action==ActionKind.Restore;
+        bool device=install || r.Action==ActionKind.RemoveAbsent;
+        static bool Field(string? value,bool required,int max)=>value!=null && value.Length<=max &&
+            !value.Any(char.IsControl) && (required?!string.IsNullOrWhiteSpace(value):value.Length==0);
+        if(r.Protocol!=1 || r.Nonce!=nonce || nonce.Length!=64 || nonce.Any(c=>!char.IsAsciiHexDigitLower(c)) ||
+            r.Operation==Guid.Empty || !Enum.IsDefined(r.Action) || r.Expires<=now || r.Expires>now.AddMinutes(5) ||
+            r.Bytes is <0 or >Archives.MaxBytes || (r.Bytes>0)!=install ||
+            r.ManifestBytes is <0 or >33554432 || (r.ManifestBytes>0)!=signed ||
+            !Field(r.Instance,device,512) || !Field(r.Baseline,device,64) || !Field(r.Target,install,512) ||
+            !Field(r.Key,signed,1024) || (device && (r.Baseline.Length!=64 || r.Baseline.Any(c=>!char.IsAsciiHexDigit(c)))))
+            throw new InvalidDataException("Pedido administrativo inválido ou expirado.");
+    }
+    internal static bool SameCaller(NamedPipeServerStream pipe,string sid)
+    {
+        bool authenticated=false;
+        pipe.RunAsClient(()=>{
+            using var token=WindowsIdentity.GetCurrent(true);
+            authenticated=token?.User?.Value==sid && token.IsAuthenticated;
+        });
+        return authenticated;
+    }
     internal static NamedPipeServerStream Server(string nonce,string sid)
     {
         // O cliente de integridade média pode conectar. Nenhum outro SID comum recebe acesso.
@@ -77,6 +101,7 @@ public static class Broker
         }
         var request=new Request(1,nonce,action,operation==default?Guid.NewGuid():operation,device?.InstanceId??"",target?.Id??"",
             device==null?"":Baseline(device),key,target?.Bytes??0,manifest.Length,DateTimeOffset.UtcNow.AddMinutes(5));
+        Validate(request,nonce,DateTimeOffset.UtcNow);
         using var worker=Process.Start(new ProcessStartInfo(exe,$"{nonce} {Environment.ProcessId}") {
             UseShellExecute=true,Verb="runas",WorkingDirectory=ProgramRoot
         })??throw new InvalidOperationException("Auxiliar indisponível.");

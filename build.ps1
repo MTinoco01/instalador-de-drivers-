@@ -26,7 +26,7 @@ try {
         }
         Set-Content -LiteralPath (Join-Path $dest "portable.flag") -Value "Dados locais"
         if([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -eq $Arch){
-            & "$out\Tests.exe" --managed
+            & "$out\Tests.exe" --managed --require-current-sqlite --catalog-dir $dest
             if($LASTEXITCODE){throw "Falha nos testes gerenciados"}
             if($Run){& "$dest\Ui.exe"}
         }
@@ -51,12 +51,14 @@ try {
         if ($LASTEXITCODE) { throw "Falha ao publicar $project." }
     }
     if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -eq $Arch) {
-        & ".\Tests\$output\Tests.exe"
+        & ".\Tests\$output\Tests.exe" --require-current-sqlite --catalog-dir $dest
         if ($LASTEXITCODE) { throw 'Falha nos testes.' }
         foreach($file in "Ui.exe","InstallerWorker.exe","Extractor.exe","NativeBridge.dll","e_sqlite3.dll"){
             if(!(Test-Path -LiteralPath (Join-Path $dest $file))){throw "Arquivo ausente na distribuição: $file"}
         }
         if((Get-FileHash "$dest\NativeBridge.dll").Hash -ne (Get-FileHash "Tests\$output\NativeBridge.dll").Hash){throw "DLL publicada diverge da testada."}
+        . (Join-Path $PSScriptRoot 'Arquivos-Nativos.ps1')
+        Get-ReleaseHashes $dest | Set-Content -LiteralPath (Join-Path $dest 'release.sha256') -Encoding ascii
         Set-Content -LiteralPath $marker -Value "Testes locais de leitura concluídos"
         if ($Run) { & "$dest\Ui.exe" }
     } else { Write-Warning "Compilação cruzada. Execute Tests\$output\Tests.exe no Windows $Arch." }

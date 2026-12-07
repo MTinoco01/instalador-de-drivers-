@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.8" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.8" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+    <PackageReference Include="SQLite" Version="3.54.1" />
     <PackageReference Include="System.Management" Version="10.0.0" />
     <EmbeddedResource Include="Sql\*.sql" />
     <InternalsVisibleTo Include="Tests" /><InternalsVisibleTo Include="InstallerWorker" />

@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Management;
+
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -37,7 +38,7 @@ internal static class Engine
     }
     static string Pnp(params string[] args)
     {
-        var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"pnputil.exe")){
+        var info=new ProcessStartInfo(WindowsHost.PnpPath){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,
             WorkingDirectory=Environment.SystemDirectory};
         foreach(string arg in args) info.ArgumentList.Add(arg);
@@ -154,40 +155,85 @@ internal static class Engine
         using(var cmd=Storage.Prepare(db,null,@"SELECT id,state,revision FROM operation WHERE state NOT IN
             ('Succeeded','NoBindingChange','FailedSafe','Cancelled','StalePlan','RolledBack','ManualRecovery','RollbackPending')"))
         using(var rows=cmd.ExecuteReader()) while(rows.Read()) pending.Add((rows.GetString(0),rows.GetString(1),rows.GetInt64(2)));
-        var scan=Scanner.Scan();
+        var notes=new List<string>();
         foreach(var row in pending)
         {
             string state=row.State;long rev=row.Rev;
-            void Move(string next){Journal.Advance(db,row.Id,rev,state,next,JsonSerializer.SerializeToElement(new{scan.Generation}));state=next;rev++;}
-            if(Journal.Allowed(state,"FailedSafe")) {Move("FailedSafe");continue;}
-            bool reboot=state=="RebootPending";
-            if(reboot) Move("Verifying");
-            else
+            void Move(string next,object evidence,string? observed=null)
             {
-                if(Journal.Allowed(state,"InterruptedUnknown")) Move("InterruptedUnknown");
-                if(state=="InterruptedUnknown") Move("Reconciling");
-                if(state=="Reconciling") Move("Verifying");
+                Journal.Advance(db,row.Id,rev,state,next,JsonSerializer.SerializeToElement(evidence),observed:observed);
+                state=next;rev++;
+            }
+            if(Journal.Allowed(state,"FailedSafe")) {Move("FailedSafe",new{reason="beforeMutation"});continue;}
+            if(!Journal.CanVerifyAfterRestart(db,row.Id,BootEvidence.LastStart()))
+            {
+                notes.Add(row.Id+" · Reinício posterior ainda não comprovado. Reinicie e reconcilie. Se o registro original estiver ausente, solicite revisão manual.");
+                continue;
             }
             string file=Path.Combine(Root,"State",row.Id+".goal.json");
             var goal=JsonSerializer.Deserialize<Goal>(File.ReadAllBytes(file))??throw new InvalidDataException();
+            var scan=Scanner.Scan();
+            Require(scan.ErrorCount==0,"Inventário incompleto. A operação continua pendente.");
             bool ok=Achieved(scan,goal);
-            Journal.Note(db,row.Id,"ObservedOnly",new{ok,scan.Generation});
-            Move(ok?"Succeeded":reboot?"RebootPending":"RollbackPending");
+            var evidence=new{scan.Generation,ok,afterRestart=true};
+            if(state=="RebootPending")Move("Verifying",evidence);
+            else
+            {
+                if(Journal.Allowed(state,"InterruptedUnknown"))Move("InterruptedUnknown",evidence);
+                if(state=="InterruptedUnknown")Move("Reconciling",evidence);
+                if(state=="Reconciling")Move("Verifying",evidence);
+            }
+            Move(ok?"Succeeded":"RollbackPending",evidence,JsonSerializer.Serialize(scan,Manifests.Wire));
         }
-        return History(db);
+        notes.Add(History(db));
+        return string.Join("\n\n",notes);
     }
+
+    public static async Task<Reply> Probe()
+    {
+        var lines=new List<string>{"Comunicação autenticada com o auxiliar elevado. Nenhum driver ou ponto de restauração foi alterado."};
+        bool ok=true;
+        void Check(string label,Func<string> read)
+        {
+            try{lines.Add("OK · "+label+" · "+read());}
+            catch(Exception ex){ok=false;lines.Add("Pendente · "+label+" · "+ex.Message);}
+        }
+        Check("Sistema",()=>{var h=WindowsHost.Detect();Require(h.Supported,h.Block??"Plataforma incompatível.");return h.Label;});
+        Check("SQLite",()=>{var v=Storage.SqliteVersion();Require(Storage.MeetsSqliteMinimum(v),"Versão incompatível.");return v.ToString();});
+        Check("SHA-256 da ponte nativa",()=>NativeTrust.Sha(Path.Combine(Broker.ProgramRoot,"NativeBridge.dll")));
+        Check("Registro de inicialização",()=>BootEvidence.BeforeMutation().ToString());
+        try
+        {
+            string help=await WindowsHost.ReadPnpHelp();
+            Check("PnPUtil",()=>{Require(WindowsHost.HasCommands(help,ActionKind.Install),"Faltam comandos de instalação.");return "exportação e preparação disponíveis";});
+        }
+        catch(Exception ex){ok=false;lines.Add("Pendente · PnPUtil · "+ex.Message);}
+        Check("Restauração do Sistema",()=>{
+            using var search=new ManagementObjectSearcher(@"root\default","SELECT SequenceNumber FROM SystemRestore");
+            search.Options.Timeout=TimeSpan.FromSeconds(10);
+            using var points=search.Get();
+            return $"{points.Count} ponto(s) visível(is). A criação de um novo ponto ainda precisa ser comprovada.";
+        });
+        lines.Add("Este diagnóstico não autoriza instalação. Assinatura, backup e vínculo são verificados por pacote.");
+        return new(ok,string.Join("\n",lines));
+    }
+
     public static string Run(Request r,string work,byte[] manifest,string sid)
     {
         using var db=Storage.Open(Database.Operations,Path.Combine(Root,"State"));
         if(r.Action==ActionKind.History) return History(db);
+        Journal.RequireClosedPoints(db);
         if(r.Action==ActionKind.Reconcile) return Reconcile(db);
-        using(var pending=Storage.Prepare(db,null,@"SELECT count(*) FROM operation WHERE state NOT IN
-            ('Succeeded','NoBindingChange','FailedSafe','Cancelled','StalePlan','RolledBack','ManualRecovery','RollbackPending')"))
-            Require(Convert.ToInt32(pending.ExecuteScalar())==0,"Reconcilie a operação pendente antes de continuar.");
+        Require(Storage.MeetsSqliteMinimum(Version.Parse(db.ServerVersion)),"Atualize o SQLite para 3.50.2 ou superior antes de alterar drivers.");
+        Journal.RequireAvailable(db,r.Action==ActionKind.Restore?r.Operation:null);
         bool restore=r.Action==ActionKind.Restore,remove=r.Action==ActionKind.RemoveAbsent;
         var scan=Scanner.Scan();
-        Require(scan.Host.Architecture==RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant() &&
-            Version.Parse(scan.Host.Version).Build>=22000,"É necessário Windows 11 e processo nativo.");
+        var platform=WindowsHost.Detect();
+        Require(platform.Supported,platform.Block??"Plataforma incompatível.");
+        Require(scan.Host.Architecture==platform.SystemArch.ToString().ToLowerInvariant() &&
+            Version.Parse(scan.Host.Version)==platform.OS,"O inventário diverge do sistema atual.");
+        Require(WindowsHost.HasCommands(WindowsHost.ReadPnpHelp().GetAwaiter().GetResult(),r.Action),
+            "O PnPUtil deste Windows não oferece os comandos necessários para a operação.");
         var old=restore?Load(db,r.Operation):null;
         string instance=old?.Device.InstanceId??r.Instance;
         var d=Get(scan,instance);
@@ -211,14 +257,14 @@ internal static class Engine
         string state="Draft";long rev=0,sequence=0;
         string label="Atualizador "+op;
         bool opened=false;
-        void Move(string next,object? info=null)
+        void Move(string next,object? info=null,string? observedJson=null)
         {
-            Journal.Advance(db,op,rev,state,next,JsonSerializer.SerializeToElement(info??new{}),sid);
+            Journal.Advance(db,op,rev,state,next,JsonSerializer.SerializeToElement(info??new{}),sid,observedJson);
             state=next;rev++;
         }
         try
         {
-            Move("Approved",new{r.Action,instance,r.Target,baseline});
+            Move("Approved",new{r.Action,instance,r.Target,baseline,restoreBackup=old?.Id.ToString("N")});
             Manifests.Atomic(Path.Combine(work,"baseline.json"),JsonSerializer.SerializeToUtf8Bytes(scan,Manifests.Wire));
             var backup=Export(db,op,d);
             using(var tx=db.BeginTransaction())
@@ -276,7 +322,7 @@ internal static class Engine
             Require(InfHash(d.InfPath!)==backup.Files[backup.Inf],"O pacote instalado mudou.");
             Move("ReadyToMutate");
             bool reboot=false;
-            Move("Mutating",new{r.Action,instance,inf});
+            Move("Mutating",new{r.Action,instance,inf,boot=BootEvidence.BeforeMutation()});
             if(remove)
             {
                 Require(Get(Scanner.Scan(),instance).Presence==Presence.Absent,"Dispositivo reconectado.");
@@ -302,17 +348,12 @@ internal static class Engine
             }
             Move("Verifying");
             var observed=Scanner.Scan();
+            Require(observed.ErrorCount==0,"Inventário incompleto após a operação. Reconcilie após reiniciar.");
             bool ok=Achieved(observed,goal);
             string final=reboot?"RebootPending":ok?"Succeeded":"RollbackPending";
             string json=JsonSerializer.Serialize(observed,Manifests.Wire);
             Manifests.Atomic(Path.Combine(work,"observed.json"),System.Text.Encoding.UTF8.GetBytes(json));
-            using(var tx=db.BeginTransaction())
-            {
-                Catalog.Exec(db,tx,"UPDATE operation_item SET observed_json=$json,state=$state WHERE operation_id=$id",
-                    ("json",json),("state",final),("id",op));
-                tx.Commit();
-            }
-            Move(final,new{observed.Generation,ok,reboot});
+            Move(final,new{observed.Generation,ok,reboot},json);
             return $"{final} · operação {op} · backup {backup.Id:N}";
         }
         catch(Exception ex)

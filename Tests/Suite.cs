@@ -6,7 +6,7 @@ using static ScannerCases;
 
 internal static class Suite
 {
-    public static void Run()
+    public static void Run(string? catalogDir=null)
     {
         var now=DateTimeOffset.UtcNow;
         var cls=Guid.Parse("ca3e7ab9-b4c3-4ae6-8251-579ef933890f");
@@ -14,6 +14,11 @@ internal static class Suite
         var q=new MatchRequest([id],[],"x64",new Version(10,0,26100),cls,new(2020,1,1),new(4,8,0,0),"Lab",true,true,null);
         var a=new Target("a","r",new string('a',64),"a.inf","a.cat","M","Install","Lab",cls,"x64",10,0,22000,null,
             new(2024,1,1),new(4,9,20,0),[new(id.ToLowerInvariant(),"hardware",0)],Stability:"validated");
+        var win10=q with{OS=new Version(10,0,19045)};
+        var legacy=a with{MinBuild=19041,MaxBuild=19045};
+        Check(Matching.Rank(win10,[a],[],now).Single().Decision=="Bloqueado","Windows 10 rejeita INF exclusivo do 11");
+        Check(Matching.Rank(win10,[legacy],[],now).Single().Decision!="Bloqueado","Windows 10 aceita faixa compatível");
+        Check(Matching.Rank(q,[legacy],[],now).Single().Decision=="Bloqueado","limite superior de build");
         var b=a with { Id="b",Version=new Version(4,10,0,0),Stability="pilot" };
         Check(Matching.Rank(q,[b,a],[],now)[0].Target==a,"estabilidade");
         Check(Matching.Rank(q with{Preference=Preference.LatestFirst},[a,b],[],now)[0].Target==b,"versão numérica");
@@ -71,6 +76,7 @@ internal static class Suite
                 Vendor="Lab"
                 Device="Example"
                 """.ReplaceLineEndings("\r\n"),System.Text.Encoding.Unicode);
+            if(catalogDir!=null)ApiCases.Run(catalogDir,root,folder,q).GetAwaiter().GetResult();
             var report=Ingest.Folder(folder,"fixture",root);
             Check(report.Targets==2 && Ingest.Folder(folder,"fixture",root).Hash==report.Hash,"importação idempotente");
             var loaded=Catalog.Read(root,q);

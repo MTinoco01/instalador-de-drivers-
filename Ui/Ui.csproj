@@ -8,5 +8,6 @@
     <ProjectReference Include="..\Core\Core.csproj" />
     <Content Condition="'$(ManagedOnly)' != 'true'" Include="..\artifacts\$(Platform)\$(Configuration)\NativeBridge.dll" CopyToOutputDirectory="PreserveNewest" Link="NativeBridge.dll" />
   </ItemGroup>
+  <ItemGroup><Compile Include="..\InstallerWorker\BootEvidence.cs" Link="BootEvidence.cs" /></ItemGroup>
 </Project>
 

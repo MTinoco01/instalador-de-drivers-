@@ -31,15 +31,15 @@ public partial class MainWindow
     static void LabelLine(Panel p,string text)=>p.Children.Add(new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,10,0,6)});
     static WrapPanel Bar(Panel p){var bar=new WrapPanel();p.Children.Add(bar);return bar;}
     static T Add<T>(Panel p,T control) where T:FrameworkElement {control.Margin=new Thickness(0,5,8,6);p.Children.Add(control);return control;}
-    void ButtonFor(Panel p,string name,Func<Task<string>> run)
+    void AdminButton(Panel p,string name,ActionKind action,Func<Task<string>> run)=>ButtonFor(p,name,run,action);
+    void ButtonFor(Panel p,string name,Func<Task<string>> run,ActionKind? action=null)
     {
         var b=Add(p,new Button{Content=name,Padding=new Thickness(13,8,13,8)});
-        bool admin=name.Contains("UAC") || name is "Consultar histórico" or "Reconciliar operações";
-        bool windows11=Environment.OSVersion.Version.Build>=22000;
-        if((admin && (!NativeAvailable || !windows11)) || (!NativeAvailable && name is ("Importar CAB ou ZIP" or "Baixar CAB e indexar")))
+        var issues=action.HasValue?Requirements(action.Value):Array.Empty<string>();
+        if(issues.Length>0 || (!NativeAvailable && name is ("Importar CAB ou ZIP" or "Baixar CAB e indexar")))
         {
             b.IsEnabled=false;
-            b.ToolTip=admin && !windows11?"O executor administrativo exige Windows 11.":"Requer NativeBridge.dll e a compilação com C++.";
+            b.ToolTip=issues.Length>0?string.Join("\n",issues):"Requer NativeBridge.dll e a compilação com C++.";
             ToolTipService.SetShowOnDisabled(b,true);
         }
         b.Click+=async (_,_)=>{
@@ -67,6 +67,8 @@ public partial class MainWindow
         layout.Children.Add(output);layout.Children.Add(Pages);
         output.Text=GameBoost.Pending?"Há uma sessão de Game Boost para restaurar.":"Selecione um dispositivo e consulte as alternativas em Resultados.";
         if(!NativeAvailable) { Title="Atualizador local · Modo gerenciado"; output.Text+=" As ações que exigem a DLL nativa estão desativadas."; }
+        if(NativeAvailable)Title="Atualizador local · Modo nativo";
+        Title+=" · "+platform.Label;
         UpdatesPage();
         var results=Page("Resultados","Drivers disponíveis","Selecione a instância em Dispositivos. A comparação usa o catálogo local. A instalação exige nova avaliação pelo auxiliar.");
         var choices=Add(results,new ListBox{Height=170,DisplayMemberPath="Label"});
@@ -95,7 +97,7 @@ public partial class MainWindow
             int devices=shown.Select(o=>o.Device.InstanceId).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             return $"{devices} dispositivos com correspondência · {shown.Length} alternativas · {shown.Count(o=>o.Match.Decision=="Bloqueado")} bloqueadas. A comparação usa somente pacotes já indexados.";
         });
-        ButtonFor(actions,"Instalar selecionado · UAC",async ()=>{
+        AdminButton(actions,"Instalar selecionado · UAC",ActionKind.Install,async ()=>{
             var o=Pick<Option>(choices);
             if(o.Match.Decision=="Bloqueado" || prefs.Ignored.Any(i=>i.Applies(o.Device,o.Match.Target))) return "Pacote bloqueado ou ignorado.";
             string fingerprint=Manifests.Publish((k,r,v)=>Convert.ToHexString(SHA256.HashData(k.ExportSubjectPublicKeyInfo())));
@@ -155,8 +157,25 @@ public partial class MainWindow
     }
     void RecoveryPage()
     {
-        var p=Page("Backups","Histórico e recuperação","A consulta usa o auxiliar UAC. Copie o identificador do backup desejado. A restauração exige confirmação e cria outro backup antes do vínculo.");
-        var bar=Bar(p);
+        var p=Page("Backups","Histórico e recuperação",platform.Label+" · "+
+            (platform.Block??"Plataforma compatível. Cada operação verifica os componentes necessários."));
+        var tools=Bar(p);
+        var report=Add(p,new TextBlock{TextWrapping=TextWrapping.Wrap,Text="Selecione um dispositivo e confira os requisitos antes de instalar."});
+        ButtonFor(tools,"Verificar requisitos de instalação",async ()=>{
+            report.Text="Verificando este computador…";
+            report.Text=await InstallationReport(Rows.SelectedItem as Device);
+            return "Confira o relatório na aba Backups. Nenhum driver foi alterado.";
+        });
+        Local(tools,"Abrir Windows Update",()=>{
+            Process.Start(new ProcessStartInfo("ms-settings:windowsupdate"){UseShellExecute=true});
+            return "O Windows Update foi aberto para consulta.";
+        });
+        Local(tools,"Gerenciador de Dispositivos",()=>{
+            var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"mmc.exe")){UseShellExecute=false};
+            info.ArgumentList.Add(Path.Combine(Environment.SystemDirectory,"devmgmt.msc"));
+            Process.Start(info);
+            return "Gerenciador de Dispositivos aberto.";
+        });
         LabelLine(p,"Cópias locais de consulta · selecione um dispositivo com INF OEM. O ZIP é conferido por SHA-256 e não substitui o backup protegido do instalador.");
         var local=Bar(p);
         ButtonFor(local,"Exportar cópia local",async ()=>{
@@ -175,12 +194,22 @@ public partial class MainWindow
             Process.Start(new ProcessStartInfo(LocalCopies.Root){UseShellExecute=true});return LocalCopies.Root;
         });
         LabelLine(p,"Operações administrativas");
-        ButtonFor(bar,"Consultar histórico",()=>Admin(ActionKind.History));
-        ButtonFor(bar,"Reconciliar operações",()=>Admin(ActionKind.Reconcile));
+        var bar=Bar(p);
+        var missing=Requirements(ActionKind.Install);
+        if(missing.Length>0)LabelLine(p,string.Join("\n",missing));
+        LabelLine(p,"Após um reinício solicitado ou uma interrupção durante a instalação, use Reconciliar operações. Se a verificação indicar RollbackPending, restaure o backup indicado no histórico. A reconciliação apenas verifica o resultado.");
+        LabelLine(p,"Testar o auxiliar solicita UAC e consulta os recursos do Windows sem instalar drivers ou criar pontos de restauração.");
+        AdminButton(bar,"Testar auxiliar · UAC",ActionKind.Probe,async ()=>{
+            var reply=await Broker.Call(ActionKind.Probe);
+            report.Text=reply.Message;
+            return reply.Message;
+        });
+        AdminButton(bar,"Consultar histórico",ActionKind.History,()=>Admin(ActionKind.History));
+        AdminButton(bar,"Reconciliar operações",ActionKind.Reconcile,()=>Admin(ActionKind.Reconcile));
         var id=Add(p,new TextBox{Padding=new Thickness(6),ToolTip="Identificador do backup"});
-        ButtonFor(Bar(p),"Restaurar backup · UAC",()=>Admin(ActionKind.Restore,operation:Guid.Parse(id.Text.Trim())));
+        AdminButton(Bar(p),"Restaurar backup · UAC",ActionKind.Restore,()=>Admin(ActionKind.Restore,operation:Guid.Parse(id.Text.Trim())));
         LabelLine(p,"Para remover uma instância ausente, selecione-a na aba Dispositivos. O pacote permanece no Driver Store.");
-        ButtonFor(Bar(p),"Remover instância ausente · UAC",()=>{
+        AdminButton(Bar(p),"Remover instância ausente · UAC",ActionKind.RemoveAbsent,()=>{
             var d=SelectedDevice();if(d.Presence!=Presence.Absent)throw new InvalidOperationException("A instância precisa estar ausente.");
             return Admin(ActionKind.RemoveAbsent,d);
         });

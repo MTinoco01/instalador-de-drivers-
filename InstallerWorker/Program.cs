@@ -24,43 +24,41 @@ Reply reply;
 try
 {
     byte[] frame=await Broker.Receive(pipe,0,ct);
-    bool authenticated=false;
-    pipe.RunAsClient(()=>{
-        using var token=WindowsIdentity.GetCurrent(true);
-        authenticated=token?.User?.Value==sid && token.IsAuthenticated;
-    });
-    if(!authenticated || client.HasExited) throw new UnauthorizedAccessException();
+    if(!Broker.SameCaller(pipe,sid) || client.HasExited) throw new UnauthorizedAccessException();
     var request=JsonSerializer.Deserialize<Request>(frame,Manifests.Wire)??throw new InvalidDataException();
-    if(request.Protocol!=1 || request.Nonce!=args[0] || request.Operation==Guid.Empty || !Enum.IsDefined(request.Action) ||
-        request.Expires<DateTimeOffset.UtcNow || request.Expires>DateTimeOffset.UtcNow.AddMinutes(5) ||
-        request.Bytes is <0 or >Archives.MaxBytes || request.ManifestBytes is <0 or >33554432 ||
-        request.Instance.Length>512 || request.Instance.Any(char.IsControl) ||
-        (request.Action==ActionKind.Install)!=(request.Bytes>0 && request.ManifestBytes>0)) throw new InvalidDataException("Pedido inválido.");
-    ProtectRoot();
-    using var exclusive=new FileStream(Path.Combine(Broker.StateRoot,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
-    string root=Path.Combine(Broker.StateRoot,"Transactions",request.Nonce);
-    Directory.CreateDirectory(root);Archives.Ordinary(root);
-    byte[] manifest=new byte[request.ManifestBytes];
-    int seq=1;
-    for(int i=0;i<manifest.Length;)
+    Broker.Validate(request,args[0],DateTimeOffset.UtcNow);
+    if(request.Action==ActionKind.Probe)
     {
-        var part=await Broker.Receive(pipe,seq++,ct);
-        if(part.Length>manifest.Length-i) throw new InvalidDataException();
-        part.CopyTo(manifest,i);i+=part.Length;
+        reply=await Engine.Probe();
     }
-    if(request.Action==ActionKind.Install)
+    else
     {
-        using var output=new FileStream(Path.Combine(root,"package.zip"),FileMode.CreateNew,FileAccess.Write,FileShare.None);
-        for(long left=request.Bytes;left>0;)
+        ProtectRoot();
+        using var exclusive=new FileStream(Path.Combine(Broker.StateRoot,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+        string root=Path.Combine(Broker.StateRoot,"Transactions",request.Nonce);
+        Directory.CreateDirectory(root);Archives.Ordinary(root);
+        byte[] manifest=new byte[request.ManifestBytes];
+        int seq=1;
+        for(int i=0;i<manifest.Length;)
         {
-            var chunk=await Broker.Receive(pipe,seq++,ct);
-            if(chunk.Length>left) throw new InvalidDataException();
-            output.Write(chunk);left-=chunk.Length;
+            var part=await Broker.Receive(pipe,seq++,ct);
+            if(part.Length>manifest.Length-i) throw new InvalidDataException();
+            part.CopyTo(manifest,i);i+=part.Length;
         }
-        output.Flush(true);
+        if(request.Action==ActionKind.Install)
+        {
+            using var output=new FileStream(Path.Combine(root,"package.zip"),FileMode.CreateNew,FileAccess.Write,FileShare.None);
+            for(long left=request.Bytes;left>0;)
+            {
+                var chunk=await Broker.Receive(pipe,seq++,ct);
+                if(chunk.Length>left) throw new InvalidDataException();
+                output.Write(chunk);left-=chunk.Length;
+            }
+            output.Flush(true);
+        }
+        if(client.HasExited || DateTimeOffset.UtcNow>request.Expires) throw new UnauthorizedAccessException();
+        reply=new(true,Engine.Run(request,root,manifest,sid));
     }
-    if(client.HasExited || DateTimeOffset.UtcNow>request.Expires) throw new UnauthorizedAccessException();
-    reply=new(true,Engine.Run(request,root,manifest,sid));
 }
 catch(Exception e){reply=new(false,e.Message);}
 await Broker.Send(pipe,0,JsonSerializer.SerializeToUtf8Bytes(reply,Manifests.Wire),CancellationToken.None);
