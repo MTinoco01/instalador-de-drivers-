@@ -6,14 +6,14 @@ using System.Security.Cryptography;
 
 namespace Core;
 
-public record Offer(string Id,int Revision,string Title,string? Hardware,string? Provider,bool Downloaded);
+public record Offer(string Id,int Revision,string Title,string? Hardware,string? Provider,bool Downloaded,DateOnly? DriverDate=null);
 public static class WindowsUpdates
 {
     static dynamic Com(string name)=>Activator.CreateInstance(Type.GetTypeFromProgID(name,true)!)!;
     // O cache e a política de origem pertencem ao WUA. Nunca muda WSUS, serviço ou política do host.
-    public static Offer[] Search()=>Run(null,null).Offers;
-    public static string Fetch(Offer selected)=>Run(selected,null).Folder??throw new InvalidOperationException("Oferta não disponível.");
-    static (Offer[] Offers,string? Folder) Run(Offer? selected,string? unused)
+    public static Offer[] Search(bool online=true)=>Run(null,online).Offers;
+    public static string Fetch(Offer selected)=>Run(selected,true).Folder??throw new InvalidOperationException("Oferta não disponível.");
+    static (Offer[] Offers,string? Folder) Run(Offer? selected,bool online)
     {
         var owned=new Stack<object>();
         dynamic Keep(object x){owned.Push(x);return x;}
@@ -22,7 +22,7 @@ public static class WindowsUpdates
             dynamic session=Keep(Com("Microsoft.Update.Session"));
             session.ClientApplicationID="Atualizador local";
             dynamic search=Keep(session.CreateUpdateSearcher());
-            search.Online=true;
+            search.Online=online;
             dynamic result=Keep(search.Search("IsInstalled=0 and IsHidden=0 and Type='Driver'"));
             if((int)result.ResultCode!=2) throw new IOException("Pesquisa WUA incompleta.");
             dynamic updates=Keep(result.Updates);
@@ -30,8 +30,18 @@ public static class WindowsUpdates
             for(int i=0;i<(int)updates.Count;i++)
             {
                 dynamic update=Keep(updates.Item(i)),identity=Keep(update.Identity);
+                DateOnly? date=null;
+                try { if(update.DriverVerDate is DateTime value && value.Year>=1980) date=DateOnly.FromDateTime(value); }
+                catch(COMException) {}
+                catch(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) {}
+                string? Optional(Func<string?> read)
+                {
+                    try{return read();}
+                    catch(COMException){return null;}
+                    catch(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException){return null;}
+                }
                 var offer=new Offer((string)identity.UpdateID,(int)identity.RevisionNumber,(string)update.Title,
-                    (string?)update.DriverHardwareID,(string?)update.DriverProvider,(bool)update.IsDownloaded);
+                    Optional(()=>(string?)update.DriverHardwareID),Optional(()=>(string?)update.DriverProvider),(bool)update.IsDownloaded,date);
                 offers.Add(offer);
                 if(selected?.Id!=offer.Id || selected.Revision!=offer.Revision) continue;
                 if(!(bool)update.EulaAccepted) throw new InvalidOperationException("Revise a licença no Windows Update. O aplicativo não aceita termos automaticamente.");
@@ -63,11 +73,22 @@ public static class MicrosoftCatalog
     internal static CatalogHit[] Parse(string html)=>Find(html,@"<a\b[^>]*\bid\s*=\s*['""]([0-9a-f-]{36})_link['""][^>]*>(.*?)</a>")
         .Select(m=>new CatalogHit(Guid.Parse(m.Groups[1].Value),WebUtility.HtmlDecode(Regex.Replace(m.Groups[2].Value,"<[^>]*>","")).Trim()))
         .DistinctBy(x=>x.Id).Take(100).ToArray();
-    public static async Task<CatalogHit[]> Search(string id,CancellationToken ct)
+    public static string SearchUrl(string id)
     {
-        if(!Matching.ValidId(id)) throw new ArgumentException("Hardware ID inválido.");
-        return Parse(await Download.Text(Site+"Search.aspx?q="+Uri.EscapeDataString(id),ct));
+        if(!Matching.ValidId(id))throw new ArgumentException("ID de hardware inválido.");
+        return Site+"Search.aspx?q="+Uri.EscapeDataString(id);
     }
+    public static string DetailsUrl(Guid id)=>Site+"ScopedViewInline.aspx?updateid="+id.ToString("D");
+    internal static CatalogHit[] ReadResults(string html)
+    {
+        var hits=Parse(html);
+        if(hits.Length>0)return hits;
+        if(Find(html,@"\bid\s*=\s*['""](?:ctl\d+_catalogBody_)?noResults(?:Text|Message)?['""]").Count>0 ||
+           html.Contains("We did not find any results for",StringComparison.OrdinalIgnoreCase))return [];
+        throw new InvalidDataException("Página não reconhecida. Confira a pesquisa no navegador.");
+    }
+    public static async Task<CatalogHit[]> Search(string id,CancellationToken ct)
+        =>ReadResults(await Download.Text(SearchUrl(id),ct).ConfigureAwait(false));
     public static async Task<string[]> Links(Guid id,CancellationToken ct)
     {
         string ids=JsonSerializer.Serialize(new[]{new{size=0,updateID=id,uidInfo=id}});
@@ -121,4 +142,3 @@ public static class Runtimes
         return digest;
     }
 }
-

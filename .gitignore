@@ -5,3 +5,6 @@ artifacts/
 *.user
 *.db*
 *.zip
+dist/
+dist-managed/
+vs_BuildTools.exe

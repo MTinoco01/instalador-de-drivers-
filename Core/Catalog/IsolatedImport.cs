@@ -39,6 +39,8 @@ public static class IsolatedImport
         string dir=WindowsUpdates.Fetch(selected),origin="wua:"+selected.Id+"/"+selected.Revision;
         var files=Archives.Files(dir);
         var cabs=files.Where(p=>p.EndsWith(".cab",StringComparison.OrdinalIgnoreCase)).ToArray();
+        if(cabs.Length>0 && !File.Exists(Path.Combine(AppContext.BaseDirectory,"NativeBridge.dll"))) throw new InvalidOperationException("O WUA baixou um CAB que exige extração isolada na versão nativa.");
         return cabs.Length>0?cabs.Select(p=>Archive(p,origin)).ToArray():[Ingest.Folder(dir,origin)];
     }
 }
+

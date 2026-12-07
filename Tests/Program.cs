@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 using System.Text.Json;
 using static ScannerCases;
 
-ScannerCases.Run(); Suite.Run();
+ScannerCases.Run(); UpdateCases.Run(); CatalogLookupCases.Run(); Suite.Run();
 string root=Directory.CreateTempSubdirectory("Atualizador-").FullName;
 try
 {
@@ -30,13 +30,31 @@ try
         Check((long)Scalar("SELECT count(*) FROM journal")! == 2,"journal");
         Check(!Journal.Allowed("InterruptedUnknown","Mutating"),"sem repetição cega");
     }
+    if(!args.Contains("--managed")) NativeCases.Run(root);
     using var monitor=DeviceWatch.Open();
+    var unsigned=Path.Combine(root,"unsigned.exe");
+    File.WriteAllText(unsigned,"unsigned");
+    Reject<System.Security.Cryptography.CryptographicException>(()=>NativeTrust.FileSignature(unsigned));
     var scan=Scanner.Scan(default,monitor.Revision);
     Check(scan.Devices.Length>0,"inventário nativo");
+    if(args.Contains("--copy-test"))
+    {
+        var small=scan.Devices.Select(d=>d.InfPath).OfType<string>().Distinct()
+            .Where(n=>n.StartsWith("oem",StringComparison.OrdinalIgnoreCase)).Select(n=>{
+                try{var dir=Path.GetDirectoryName(LocalCopies.Locate(n))!;
+                    return (Name:n,Size:Archives.Files(dir).Sum(f=>new FileInfo(f).Length));}
+                catch{return (Name:n,Size:long.MaxValue);}
+            }).OrderBy(x=>x.Size).First();
+        Check(small.Size<100_000_000,"pacote pequeno para ensaio");
+        string folder=LocalCopies.Export(small.Name,root);
+        var copy=LocalCopies.Verify(folder);
+        Console.WriteLine($"Cópia OEM real validada · {copy.Files.Count} arquivos");
+        using(var stream=File.OpenWrite(Path.Combine(folder,"driver.zip")))stream.WriteByte(0);
+        Reject<InvalidDataException>(()=>LocalCopies.Verify(folder));
+    }
     using (var cache=Storage.Open(Database.Inventory,root)) Storage.Save(cache,scan);
     using (var cache=Storage.Open(Database.Inventory,root))
         Check(Storage.Latest(cache)?.Generation==scan.Generation,"reabertura");
-    Console.WriteLine($"SQLite, journal e monitor OK · {scan.Host.Architecture} · {scan.Devices.Length} instâncias");
+    Console.WriteLine($"SQLite e journal OK · monitor PnP ativo · {scan.Host.Architecture} · {scan.Devices.Length} instâncias");
 }
 finally { Directory.Delete(root,true); }
-

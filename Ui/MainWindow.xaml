@@ -3,7 +3,7 @@
  Width="1160" Height="770" MinWidth="840" MinHeight="580" FontFamily="Segoe UI" FontSize="14"
  Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
  Loaded="Start" Closed="Stop" WindowStartupLocation="CenterScreen">
- <Grid Margin="24">
+ <TabControl x:Name="Pages" Margin="10"><TabItem Header="Dispositivos"><Grid Margin="18">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
    <RowDefinition Height="*"/><RowDefinition Height="6"/><RowDefinition Height="0.55*"/><RowDefinition Height="Auto"/>
@@ -13,9 +13,10 @@
    <TextBlock x:Name="Summary" Margin="0,6,0,14" Text="Inventário local de leitura. Nenhum driver será alterado." TextWrapping="Wrap"/>
   </StackPanel>
   <DockPanel Grid.Row="1" Margin="0,0,0,12">
-   <Button x:Name="RefreshButton" DockPanel.Dock="Right" Padding="18,7" Click="RefreshClick" Content="_Varrer agora"/>
+   <Button DockPanel.Dock="Right" Padding="14,7" Margin="10,0,0,0" Background="#164F99" Foreground="White" Click="CheckOnline" Content="Buscar _atualizações"/>
+   <Button x:Name="RefreshButton" DockPanel.Dock="Right" Padding="18,7" Click="RefreshClick" Content="_Varrer PC"/>
    <Button x:Name="WmiButton" DockPanel.Dock="Right" Padding="12,7" Margin="10,0" Click="WmiClick" Content="Consultar _WMI" IsEnabled="False"/>
-   <ComboBox x:Name="Filter" DockPanel.Dock="Right" Width="185" Margin="10,0,0,0" Padding="8,6"
+   <ComboBox x:Name="Filter" DockPanel.Dock="Right" Width="150" Margin="10,0,0,0" Padding="8,6"
     AutomationProperties.Name="Filtrar dispositivos" SelectedIndex="0" SelectionChanged="Changed">
     <ComboBoxItem>Todos</ComboBoxItem><ComboBoxItem>Presentes</ComboBoxItem><ComboBoxItem>Ausentes</ComboBoxItem>
     <ComboBoxItem>Problema ativo</ComboBoxItem><ComboBoxItem>Indeterminados</ComboBoxItem><ComboBoxItem>Alterados</ComboBoxItem>
@@ -41,6 +42,6 @@
    <TextBox x:Name="Details" IsReadOnly="True" FontFamily="Consolas" FontSize="13" TextWrapping="Wrap"
     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Detalhes técnicos"/>
   </GroupBox>
-  <TextBlock Grid.Row="6" x:Name="Status" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+  <DockPanel Grid.Row="6"><Button DockPanel.Dock="Right" Padding="12,7" Margin="8,5,0,0" Click="OpenCatalog" Content="Pesquisar no catálogo Microsoft"/><TextBlock x:Name="Status" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/></DockPanel>
  </Grid>
-</Window>
+</TabItem></TabControl></Window>

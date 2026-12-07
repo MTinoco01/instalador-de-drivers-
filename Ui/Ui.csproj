@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Core\Core.csproj" />
-    <Content Include="..\artifacts\$(Platform)\$(Configuration)\NativeBridge.dll" CopyToOutputDirectory="PreserveNewest" Link="NativeBridge.dll" />
+    <Content Condition="'$(ManagedOnly)' != 'true'" Include="..\artifacts\$(Platform)\$(Configuration)\NativeBridge.dll" CopyToOutputDirectory="PreserveNewest" Link="NativeBridge.dll" />
   </ItemGroup>
 </Project>
+

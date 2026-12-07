@@ -8,7 +8,9 @@ public enum Database { Catalog = 0x41544341, Operations = 0x41544f50, Inventory 
 
 public static class Storage
 {
-    public static string UserRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Atualizador");
+    public static string UserRoot => File.Exists(Path.Combine(AppContext.BaseDirectory,"portable.flag"))
+        ? Path.Combine(AppContext.BaseDirectory,"Dados")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Atualizador");
     internal static readonly JsonSerializerOptions Json = new()
     {
         Converters = { new JsonStringEnumConverter() }, MaxDepth = 32
@@ -95,3 +97,4 @@ public static class Storage
         return cmd.ExecuteScalar() is string s ? JsonSerializer.Deserialize<Snapshot>(s,Json) : null;
     }
 }
+

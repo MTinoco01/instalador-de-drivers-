@@ -57,14 +57,15 @@ public static class Manifests
         File.Move(tmp,path,true);
     }
     // Uma publicação lê todos os alvos e revogações da mesma transação SQLite.
-    public static TResult Publish<TResult>(Func<ECDsa,long,CatalogView,TResult> action)
+    public static TResult Publish<TResult>(Func<ECDsa,long,CatalogView,TResult> action,ECDsa? supplied=null,string prefix="")
     {
         string root=Storage.UserRoot;
         Directory.CreateDirectory(root);
         using var gate=new FileStream(Path.Combine(root,"publish.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         var view=Catalog.Read();
-        using var key=LocalKey();
-        string hash=Hash(view),file=Path.Combine(root,"revision.txt");
+        using var owned=supplied==null?LocalKey():null;
+        var key=supplied??owned!;
+        string hash=Hash(view),file=Path.Combine(root,prefix+"revision.txt");
         long revision=1;
         if(File.Exists(file))
         {
@@ -72,7 +73,8 @@ public static class Manifests
             revision=checked(long.Parse(fields[0],System.Globalization.CultureInfo.InvariantCulture)+(fields[1]==hash?0:1));
         }
         Atomic(file,Encoding.UTF8.GetBytes(revision+"\n"+hash));
-        Atomic(Path.Combine(root,"catalog-public.der"),key.ExportSubjectPublicKeyInfo());
+        Atomic(Path.Combine(root,prefix+"catalog-public.der"),key.ExportSubjectPublicKeyInfo());
         return action(key,revision,view);
     }
 }
+

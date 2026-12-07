@@ -1,0 +1,47 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Atualizador · Inventário local"
+ Width="1160" Height="770" MinWidth="840" MinHeight="580" FontFamily="Segoe UI" FontSize="14"
+ Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+ WindowStartupLocation="CenterScreen">
+ <Grid Margin="24">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+   <RowDefinition Height="*"/><RowDefinition Height="6"/><RowDefinition Height="0.55*"/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <StackPanel>
+   <TextBlock Text="Dispositivos deste computador" FontSize="27" FontWeight="SemiBold"/>
+   <TextBlock x:Name="Summary" Margin="0,6,0,14" Text="Inventário local de leitura. Nenhum driver será alterado." TextWrapping="Wrap"/>
+  </StackPanel>
+  <DockPanel Grid.Row="1" Margin="0,0,0,12">
+   <Button x:Name="RefreshButton" DockPanel.Dock="Right" Padding="18,7" Content="_Varrer agora"/>
+   
+   <ComboBox x:Name="Filter" DockPanel.Dock="Right" Width="185" Margin="10,0,0,0" Padding="8,6"
+    AutomationProperties.Name="Filtrar dispositivos" SelectedIndex="0">
+    <ComboBoxItem>Todos</ComboBoxItem><ComboBoxItem>Presentes</ComboBoxItem><ComboBoxItem>Ausentes</ComboBoxItem>
+    <ComboBoxItem>Problema ativo</ComboBoxItem><ComboBoxItem>Indeterminados</ComboBoxItem>
+   </ComboBox>
+   <Label Target="{Binding ElementName=Search}" VerticalAlignment="Center" Content="_Buscar"/>
+   <TextBox x:Name="Search" Padding="8,6" AutomationProperties.Name="Buscar nome, ID, classe ou INF"/>
+  </DockPanel>
+  <ProgressBar x:Name="Busy" Grid.Row="2" Height="3" Margin="0,0,0,6" Visibility="Hidden"/>
+  <DataGrid Grid.Row="3" x:Name="Rows" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+   GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowHeight="34" ColumnHeaderHeight="34"
+   AutomationProperties.Name="Inventário PnP">
+   <DataGrid.Columns>
+    <DataGridTextColumn Header="Dispositivo" Binding="{Binding Name}" Width="2*"/>
+    <DataGridTextColumn Header="Classe" Binding="{Binding ClassName}" Width="*"/>
+    <DataGridTextColumn Header="Diagnóstico" Binding="{Binding Diagnosis}" Width="1.6*"/>
+    <DataGridTextColumn Header="INF publicado" Binding="{Binding InfPath}" Width="*"/>
+    <DataGridTextColumn Header="Versão" Binding="{Binding DriverVersion}" Width="*"/>
+    <DataGridTextColumn Header="Data" Binding="{Binding DriverDate}" Width="100"/>
+   </DataGrid.Columns>
+  </DataGrid>
+  <GridSplitter Grid.Row="4" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+  <GroupBox Grid.Row="5" Header="Detalhes da instância" Padding="8">
+   <TextBox x:Name="Details" IsReadOnly="True" FontFamily="Consolas" FontSize="13" TextWrapping="Wrap"
+    VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Detalhes técnicos"/>
+  </GroupBox>
+  <TextBlock Grid.Row="6" x:Name="Status" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+ </Grid>
+</Window>
+

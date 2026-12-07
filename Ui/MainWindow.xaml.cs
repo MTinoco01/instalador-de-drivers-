@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     bool running, pending;
     string warning="";
     ulong selectedSeen;
-    public MainWindow() => InitializeComponent();
+    public MainWindow() { InitializeComponent(); BuildPages(); }
 
     async void Start(object sender,RoutedEventArgs e)
     {
@@ -34,7 +34,7 @@ public partial class MainWindow : Window
     }
     void Stop(object? sender,EventArgs e)
     {
-        timer.Stop();
+        timer.Stop(); try { GameBoost.End(); } catch { MessageBox.Show("Restaure o Game Boost na próxima abertura."); }
         stop.Cancel();
         selectedWatch?.Dispose();
         // A leitura de revisão também usa SafeHandle. O scan encerra ao observar cancelamento.
@@ -46,7 +46,7 @@ public partial class MainWindow : Window
         ulong revision=watch?.Revision() ?? 0;
         ulong targeted=selectedWatch?.Revision() ?? 0;
         if (revision!=seen || targeted!=selectedSeen) { seen=revision; selectedSeen=targeted; pending=true; earliest=DateTime.UtcNow.AddSeconds(1); }
-        if (!running && (DateTime.UtcNow>=next || (pending && DateTime.UtcNow>=earliest))) await Refresh(false);
+        if (prefs.AutoScan && !running && (DateTime.UtcNow>=next || (pending && DateTime.UtcNow>=earliest))) await Refresh(false);
     }
     async void RefreshClick(object sender,RoutedEventArgs e) => await Refresh(false);
     async Task Refresh(bool first)
@@ -85,6 +85,7 @@ public partial class MainWindow : Window
             if (stop.IsCancellationRequested) return;
             previous=(current?.Devices ?? []).ToDictionary(d=>d.InstanceId,StringComparer.OrdinalIgnoreCase);
             current=scan;
+            RenderOffers();
             observations=[];
             Display();
             Status.Text=$"Leitura local concluída em {(scan.FinishedUtc-scan.StartedUtc).TotalSeconds:F2} s. " +
@@ -173,5 +174,3 @@ public partial class MainWindow : Window
         Details.Text=JsonSerializer.Serialize(info,pretty);
     }
 }
-
-

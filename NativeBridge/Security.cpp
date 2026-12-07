@@ -2,15 +2,13 @@
 #define NOMINMAX
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
+#include <objbase.h>
 #include <setupapi.h>
 #include <newdev.h>
 #include <wincrypt.h>
 #include <wintrust.h>
 #include <softpub.h>
-#include <mscat.h>
 #include <mssip.h>
-#include <wintrust.h>
-#include <sddl.h>
 #include <mscat.h>
 #include <bcrypt.h>
 #include <srrestoreptapi.h>
@@ -187,4 +185,6 @@ API RollbackPrevious(PCWSTR id,BOOL* reboot) noexcept {
 API InstallPackage(PCWSTR inf,BOOL* reboot) noexcept {
     return DiInstallDriverW(nullptr,inf,0,reboot)?ERROR_SUCCESS:GetLastError();
 }
+
+
 

@@ -24,7 +24,11 @@ public static class NativeTrust
     {
         byte[] hash=new byte[32];Require(HashFile256(file,hash),"BCrypt");return Convert.ToHexStringLower(hash);
     }
-    public static void FileSignature(string path)=>Require(VerifyFile(path),"WinVerifyTrust");
+    public static void FileSignature(string path)
+    {
+        if(File.Exists(Path.Combine(AppContext.BaseDirectory,"NativeBridge.dll"))) Require(VerifyFile(path),"WinVerifyTrust");
+        else Authenticode.Verify(path);
+    }
     public static void Package(string root,string cat)
     {
         var files=Archives.Files(root);
@@ -36,3 +40,4 @@ public static class NativeTrust
             if(!path.Equals(cat,StringComparison.OrdinalIgnoreCase)) Require(VerifyMember(cat,path),"Catálogo de driver · "+Path.GetFileName(path));
     }
 }
+
