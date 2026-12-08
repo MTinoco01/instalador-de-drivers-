@@ -28,6 +28,23 @@ internal static class Suite
         Check(Matching.Rank(q with{Hardware=[id+"&REV_01"]},[a],[],now).Length==0,"sem substring");
         Check(Matching.Rank(q,[a],[new("artifact",a.Hash,"test",now)],now).Single().Decision=="Bloqueado","revogação");
         Check(Matching.Rank(q with{Hardware=[],Compatible=[id]},[a],[],now).Single().Pair==2,"compatível");
+        var certified=a with{Certification="whcp",Evidence="fixture"};
+        var unbound=q with{Problem=28,Bound=false,ClassGuid=Guid.Empty,Version=null,Date=null,Provider=null};
+        Candidate Decide(MatchRequest request,Target target,params Revocation[] rules)=>
+            Matching.Rank(request,[target],rules,now).Single();
+        Check(Decide(q,certified).Decision.StartsWith("Elegível"),"candidato normal para verificação");
+        var missing=Decide(unbound,certified);
+        Check(missing.Decision=="Revisar" && missing.Summary.Contains("backup"),"código 28 sem vínculo");
+        Check(Decide(q with{Problem=28},certified).Decision=="Revisar","código 28 com vínculo");
+        Check(Decide(q with{Problem=43},certified).Decision=="Revisar","código 43 exige investigação");
+        Check(Decide(unbound,certified,new Revocation("release",a.Release,"teste",now)).Decision=="Bloqueado","revogação prevalece sobre revisão");
+        Check(Decide(q,certified,new Revocation("provider",a.Provider,"teste",now.AddMinutes(1))).Decision.StartsWith("Elegível"),"revogação futura");
+        Check(Decide(q,certified,new Revocation("provider",a.Provider,"teste",now)).Decision=="Bloqueado","revogação na data efetiva");
+        var arm=q with{Arch="arm64"};
+        Check(Decide(arm,certified).Decision=="Bloqueado","ARM64 rejeita x64");
+        Check(Decide(arm,certified with{Arch="arm64"}).Decision.StartsWith("Elegível"),"ARM64 compatível em simulação");
+        Check(Decide(q with{Present=false},certified).Decision=="Bloqueado","ausente");
+        Check(Decide(q with{Uncertain=true},certified).Decision=="Bloqueado","estado incerto");
         using var key=ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var view=new CatalogView([a,b],[]);
         var signed=Manifests.Sign(key,4,"test",view,now);

@@ -1,6 +1,11 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if /i "%~1"=="--projeto" goto projeto
+if not exist "artifacts\preview\atual.txt" goto projeto
+call "%~dp0Abrir-Previa.cmd"
+exit /b %errorlevel%
+:projeto
 if exist "dist\native-tested.flag" if exist "dist\Ui.exe" (
  start "" "%~dp0dist\Ui.exe"
  exit /b

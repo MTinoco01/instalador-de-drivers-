@@ -49,7 +49,7 @@ public partial class MainWindow
         {
             lines.Add("\nDispositivo selecionado · "+d.Name);
             if(d.Presence!=Presence.Present)Issue("O dispositivo não está confirmado como presente.");
-            if(d.ActiveProblem is uint problem)Issue($"O dispositivo apresenta o código PnP {problem}.");
+            if(d.ActiveProblem!=null)Issue(DeviceAdvice.Describe(d));
             if(Policy.Risk(d.ClassGuid)!="normal")Issue("A classe exige revisão antes de alterar o driver.");
             if(!Regex.IsMatch(d.InfPath??"",@"\Aoem[0-9]{1,8}\.inf\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))
                 Issue("Sem INF OEM exportável para backup. INF atual · "+(d.InfPath??"ausente"));

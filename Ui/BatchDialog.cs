@@ -141,7 +141,7 @@ public partial class MainWindow
             var key=Pick<CatalogLine>(grid).Instance;
             var d=current?.Devices.FirstOrDefault(x=>StringComparer.OrdinalIgnoreCase.Equals(x.InstanceId,key));
             if(d==null){status.Text="O dispositivo saiu do inventário.";return;}
-            dialog.Close();Search.Clear();Filter.SelectedIndex=0;Pages.SelectedIndex=0;Rows.SelectedItem=d;Rows.ScrollIntoView(d);
+            dialog.Close();Search.Clear();Filter.SelectedIndex=0;Pages.SelectedItem=DevicesTab;Rows.SelectedItem=d;Rows.ScrollIntoView(d);
         };
         save.Click+=(_,_)=>{
             var picker=new SaveFileDialog{Filter="Relatório JSON|*.json",FileName="Pesquisa-drivers.json",DefaultExt=".json"};

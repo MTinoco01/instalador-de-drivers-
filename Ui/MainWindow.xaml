@@ -1,9 +1,86 @@
 <Window x:Class="Ui.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Atualizador · Inventário local"
  Width="1160" Height="770" MinWidth="840" MinHeight="580" FontFamily="Segoe UI" FontSize="14"
- Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+ Background="#0B0B0E" Foreground="#F4F2F3" UseLayoutRounding="True"
  Loaded="Start" Closed="Stop" WindowStartupLocation="CenterScreen">
- <TabControl x:Name="Pages" Margin="10"><TabItem Header="Dispositivos"><Grid Margin="18">
+ <TabControl x:Name="Pages" Template="{StaticResource Shell}" ItemContainerStyle="{StaticResource Nav}" SelectedIndex="0">
+ <TabItem x:Name="Home" Header="Início"><Grid>
+  <Grid x:Name="StartPanel">
+   <Grid.Background><RadialGradientBrush><GradientStop Color="#301017"/><GradientStop Color="#0B0B0E" Offset=".95"/></RadialGradientBrush></Grid.Background>
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <StackPanel Margin="24,38,24,4">
+    <TextBlock Text="VERIFICAÇÃO DE DRIVERS" HorizontalAlignment="Center" Foreground="#F07882" FontSize="12" FontWeight="SemiBold"/>
+    <TextBlock x:Name="Welcome" Text="Verifique os drivers do seu PC" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="30" Margin="0,10,0,8"/>
+    <TextBlock x:Name="ScanHint" Text="Encontre atualizações e dispositivos que precisam de atenção." Foreground="#BCB9C2" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+   </StackPanel>
+   <Viewbox Grid.Row="1" MaxWidth="400" MaxHeight="400" Margin="8">
+    <Button x:Name="ScanButton" Width="360" Height="360" Click="RunScan" AutomationProperties.Name="Iniciar scan">
+     <Button.Template><ControlTemplate TargetType="Button">
+      <Grid>
+       <Ellipse Margin="4" Stroke="#43151E"/>
+       <Ellipse Margin="15" Fill="#130C10" Stroke="#49131D" StrokeThickness="2"/>
+       <Ellipse Margin="29" Stroke="#831827" StrokeThickness="16"><Ellipse.Effect><DropShadowEffect Color="#BE102C" ShadowDepth="0" BlurRadius="29" Opacity=".74"/></Ellipse.Effect></Ellipse>
+       <Ellipse x:Name="ring" Margin="29" StrokeThickness="13" StrokeDashArray="22.9 0.38" RenderTransformOrigin=".5,.5">
+        <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform>
+        <Ellipse.Stroke><LinearGradientBrush><GradientStop Color="#F34755"/><GradientStop Color="#AC152C" Offset=".55"/><GradientStop Color="#720D1F" Offset="1"/></LinearGradientBrush></Ellipse.Stroke>
+       </Ellipse>
+       <Ellipse Margin="48" Stroke="#69303A" StrokeThickness="12" StrokeDashArray=".13 .43"/>
+       <Ellipse x:Name="face" Margin="65" Stroke="#48222B" StrokeThickness="1.5">
+        <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#282226"/><GradientStop Color="#100E12" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+       </Ellipse>
+       <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="29" Foreground="#FF6877" Text="&#xE721;" HorizontalAlignment="Center"/>
+        <ContentPresenter HorizontalAlignment="Center" Margin="0,7,0,0"/>
+       </StackPanel>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="Fill" Value="#36151E"/><Setter TargetName="ring" Property="Stroke" Value="#EB3448"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="face" Property="Stroke" Value="White"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="face" Property="Fill" Value="#671122"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Trigger.EnterActions><BeginStoryboard x:Name="spin"><Storyboard><DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="-90" To="270" Duration="0:0:3" RepeatBehavior="Forever"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><RemoveStoryboard BeginStoryboardName="spin"/></Trigger.ExitActions></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate></Button.Template>
+     <TextBlock x:Name="ScanLabel" Text="SCAN" FontSize="43" FontWeight="Light" Foreground="White"/>
+    </Button>
+   </Viewbox>
+   <StackPanel Grid.Row="2" Margin="24,0,24,32">
+    <CheckBox x:Name="Online" Content="Consultar o Windows Update online nesta varredura" HorizontalAlignment="Center"/>
+    <TextBlock Text="Por padrão, a busca usa o catálogo e o cache locais. Nenhum driver será instalado." TextAlignment="Center" TextWrapping="Wrap" Foreground="#ABA7B1" FontSize="13" Margin="0,9,0,0"/>
+    <Button x:Name="StopWaiting" Visibility="Collapsed" Content="Parar de esperar pelo Windows Update" Click="StopSearch" Margin="0,10,0,0"/>
+   </StackPanel>
+  </Grid>
+  <ScrollViewer x:Name="Dashboard" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><DockPanel Margin="30,28">
+   <StackPanel DockPanel.Dock="Top">
+    <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Novo scan" Click="ResetScan" VerticalAlignment="Center"/>
+     <StackPanel><TextBlock Text="RESULTADO DO SCAN" Foreground="#F07882" FontWeight="SemiBold" FontSize="12"/><TextBlock x:Name="ResultTitle" FontSize="26" FontWeight="SemiBold" Margin="0,5,0,0" TextWrapping="Wrap"/></StackPanel>
+    </DockPanel>
+    <TextBlock x:Name="Coverage" Foreground="#BDBAC4" TextWrapping="Wrap" Margin="0,9,0,18"/>
+    <UniformGrid Columns="3">
+     <Border Style="{StaticResource Tile}" Margin="0,0,7,0"><StackPanel><TextBlock Text="Dispositivos presentes"/><TextBlock x:Name="DeviceCount" FontSize="29"/></StackPanel></Border>
+     <Border Style="{StaticResource Tile}" Margin="4,0"><StackPanel><TextBlock Text="Ofertas para conferir"/><TextBlock x:Name="OfferCount" FontSize="29" Foreground="#FF808E"/></StackPanel></Border>
+     <Border Style="{StaticResource Tile}" Margin="7,0,0,0"><StackPanel><TextBlock Text="Com problema"/><TextBlock x:Name="ProblemCount" FontSize="29" Foreground="#FFBD88"/></StackPanel></Border>
+    </UniformGrid>
+    <TextBlock x:Name="ScanNotes" Margin="0,14" TextWrapping="Wrap" Foreground="#CDC8D0"/>
+   </StackPanel>
+   <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+    <Button Content="Todos os dispositivos" Click="GoDevices" Margin="0,0,8,4"/>
+    <Button Content="Windows Update" Click="GoUpdates" Margin="0,0,8,4"/>
+    <Button Content="Importar drivers" Click="GoSources" Margin="0,0,8,4"/>
+   </WrapPanel>
+   <StackPanel>
+    <DockPanel Margin="0,0,0,10">
+     <ComboBox x:Name="FindingFilter" DockPanel.Dock="Right" Width="192" Margin="12,0,0,0" SelectedIndex="0" AutomationProperties.Name="Filtrar resultados" SelectionChanged="FilterFindings">
+      <ComboBoxItem>Todos os resultados</ComboBoxItem>
+      <ComboBoxItem>Versões mais recentes</ComboBoxItem>
+      <ComboBoxItem>Para revisar</ComboBoxItem>
+      <ComboBoxItem>Problemas do Windows</ComboBoxItem>
+     </ComboBox>
+     <Label Content="_Buscar" Target="{Binding ElementName=FindingSearch}" VerticalAlignment="Center"/>
+     <TextBox x:Name="FindingSearch" Padding="8,5" AutomationProperties.Name="Buscar dispositivo, versão ou fornecedor" TextChanged="FilterFindings"/>
+    </DockPanel>
+    <StackPanel x:Name="Findings"/>
+   </StackPanel>
+  </DockPanel></ScrollViewer></Grid></TabItem><TabItem x:Name="DevicesTab" Header="Dispositivos"><Grid Margin="18">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
    <RowDefinition Height="*"/><RowDefinition Height="6"/><RowDefinition Height="0.55*"/><RowDefinition Height="Auto"/>
@@ -12,8 +89,8 @@
    <TextBlock Text="Dispositivos deste computador" FontSize="27" FontWeight="SemiBold"/>
    <TextBlock x:Name="Summary" Margin="0,6,0,14" Text="Inventário local de leitura. Nenhum driver será alterado." TextWrapping="Wrap"/>
   </StackPanel>
-  <DockPanel Grid.Row="1" Margin="0,0,0,12">
-   <Button DockPanel.Dock="Right" Padding="14,7" Margin="10,0,0,0" Background="#164F99" Foreground="White" Click="CheckOnline" Content="Buscar _atualizações"/>
+  <WrapPanel Grid.Row="1" Margin="0,0,0,12">
+   <Button DockPanel.Dock="Right" Padding="14,7" Margin="10,0,0,0" Background="#901C2A" Foreground="White" Click="CheckOnline" Content="Buscar _atualizações"/>
    <Button x:Name="RefreshButton" DockPanel.Dock="Right" Padding="18,7" Click="RefreshClick" Content="_Varrer PC"/>
    <Button x:Name="WmiButton" DockPanel.Dock="Right" Padding="12,7" Margin="10,0" Click="WmiClick" Content="Consultar _WMI" IsEnabled="False"/>
    <ComboBox x:Name="Filter" DockPanel.Dock="Right" Width="150" Margin="10,0,0,0" Padding="8,6"
@@ -22,8 +99,8 @@
     <ComboBoxItem>Problema ativo</ComboBoxItem><ComboBoxItem>Indeterminados</ComboBoxItem><ComboBoxItem>Alterados</ComboBoxItem>
    </ComboBox>
    <Label Target="{Binding ElementName=Search}" VerticalAlignment="Center" Content="_Buscar"/>
-   <TextBox x:Name="Search" Padding="8,6" AutomationProperties.Name="Buscar nome, ID, classe ou INF" TextChanged="Changed"/>
-  </DockPanel>
+   <TextBox x:Name="Search" Width="185" Padding="8,6" AutomationProperties.Name="Buscar nome, ID, classe, código PnP ou INF" TextChanged="Changed"/>
+  </WrapPanel>
   <ProgressBar x:Name="Busy" Grid.Row="2" Height="3" Margin="0,0,0,6" Visibility="Hidden"/>
   <DataGrid Grid.Row="3" x:Name="Rows" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
    GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowHeight="34" ColumnHeaderHeight="34"
@@ -39,8 +116,12 @@
   </DataGrid>
   <GridSplitter Grid.Row="4" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
   <GroupBox Grid.Row="5" Header="Detalhes da instância e comparação com a leitura anterior" Padding="8">
+   <DockPanel>
+   <TextBlock x:Name="Advice" DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"
+    AutomationProperties.LiveSetting="Polite" FontSize="14"/>
    <TextBox x:Name="Details" IsReadOnly="True" FontFamily="Consolas" FontSize="13" TextWrapping="Wrap"
     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Detalhes técnicos"/>
+   </DockPanel>
   </GroupBox>
   <DockPanel Grid.Row="6"><Button DockPanel.Dock="Right" Padding="12,7" Margin="8,5,0,0" Click="OpenCatalog" Content="Pesquisar no catálogo Microsoft"/><TextBlock x:Name="Status" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/></DockPanel>
  </Grid>

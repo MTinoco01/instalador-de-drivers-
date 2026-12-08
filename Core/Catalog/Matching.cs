@@ -81,7 +81,8 @@ public static class Matching
                 if(t.Date<q.Date || (q.Version!=null && t.Version<q.Version)) block.Add("Downgrade de data ou versão");
                 if(t.Date==q.Date && t.Version==q.Version) block.Add("Mesma versão e data");
             }
-            else if(q.Problem!=28) review.Add("Vínculo atual desconhecido");
+            else review.Add("Sem vínculo confirmado para backup. A alternativa fica disponível apenas para análise.");
+            if(q.Problem==28) review.Add("Código 28. Confirme a origem do dispositivo antes de escolher um pacote.");
             if(q.Problem is not (null or 28)) review.Add("Investigar a falha antes de instalar");
             if(t.Certification!="whcp" || string.IsNullOrWhiteSpace(t.Evidence)) review.Add("Certificação WHCP não comprovada");
             string decision=block.Count>0?"Bloqueado":review.Count>0?"Revisar":"Elegível para verificação";

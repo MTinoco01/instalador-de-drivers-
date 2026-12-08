@@ -13,7 +13,7 @@ namespace Ui;
 public partial class MainWindow
 {
     readonly Preferences prefs=Preferences.Load();
-    readonly TextBox output=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Height=130,Padding=new Thickness(10)};
+    readonly TextBox output=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Height=84,Padding=new Thickness(10)};
     static bool NativeAvailable => File.Exists(Path.Combine(AppContext.BaseDirectory,"NativeBridge.dll"));
     bool busy;
     Device SelectedDevice()=>Rows.SelectedItem as Device??throw new InvalidOperationException("Selecione um dispositivo na primeira aba.");
@@ -68,10 +68,10 @@ public partial class MainWindow
         output.Text=GameBoost.Pending?"Há uma sessão de Game Boost para restaurar.":"Selecione um dispositivo e consulte as alternativas em Resultados.";
         if(!NativeAvailable) { Title="Atualizador local · Modo gerenciado"; output.Text+=" As ações que exigem a DLL nativa estão desativadas."; }
         if(NativeAvailable)Title="Atualizador local · Modo nativo";
-        Title+=" · "+platform.Label;
+        Title+=" · "+platform.Label+(Provisioned?" · Instalada":" · Projeto");
         UpdatesPage();
         var results=Page("Resultados","Drivers disponíveis","Selecione a instância em Dispositivos. A comparação usa o catálogo local. A instalação exige nova avaliação pelo auxiliar.");
-        var choices=Add(results,new ListBox{Height=170,DisplayMemberPath="Label"});
+        choices=Add(results,new ListBox{Height=170,DisplayMemberPath="Label"});
         var detail=Add(results,new TextBox{Height=160,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         choices.SelectionChanged+=(_,_)=>detail.Text=choices.SelectedItem is Option o?JsonSerializer.Serialize(o.Match,pretty):"";
         var actions=Bar(results);
@@ -235,11 +235,37 @@ public partial class MainWindow
             var f=new OpenFileDialog{Filter="Aplicativos Windows|*.exe;*.dll"};
             return f.ShowDialog()==true?await Task.Run(()=>Diagnostics.Inspect(f.FileName)):"Cancelado.";
         });
-        LabelLine(p,"Game Boost · selecione um aplicativo de segundo plano. A prioridade será reduzida de Normal para Abaixo do normal. Nenhum processo será encerrado. A restauração também ocorre ao fechar esta janela.");
-        var apps=Add(p,new ComboBox());var controls=Bar(p);
-        Local(controls,"Listar aplicativos",()=>{apps.ItemsSource=GameBoost.Apps();return "Escolha um aplicativo de segundo plano.";});
-        Local(controls,"Reduzir prioridade",()=>{var a=Pick<GameApp>(apps);if(!Ask("Reduzir a prioridade de "+a+"?"))return "Cancelado.";GameBoost.Begin(a);return "Game Boost ativo para "+a;});
-        Local(controls,"Restaurar prioridade",()=>{GameBoost.End();return "Sessão encerrada.";});
+        string[] symbols=["\uE9D9","\uE73E","\uE767","\uE968","\uE7F4","\uE7FC"];
+        int index=0;
+        foreach(var button in bar.Children.OfType<Button>())
+        {
+            var caption=button.Content.ToString()!;
+            System.Windows.Automation.AutomationProperties.SetName(button,caption);
+            var tile=new StackPanel();
+            tile.Children.Add(new TextBlock{Text=symbols[index++],FontFamily=new FontFamily("Segoe MDL2 Assets"),
+                FontSize=31,Foreground=Brushes.LightCoral,HorizontalAlignment=HorizontalAlignment.Center});
+            tile.Children.Add(new TextBlock{Text=caption,Margin=new Thickness(0,14,0,0),TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap});
+            button.Content=tile;button.Width=187;button.Height=122;
+        }
+        p=Page("Game Boost","Game Boost","Escolha um aplicativo de segundo plano para reduzir sua prioridade enquanto joga.");
+        var body=new StackPanel();
+        p.Children.Add(new Border{Style=(Style)FindResource("Tile"),Width=450,HorizontalAlignment=HorizontalAlignment.Center,
+            Margin=new Thickness(0,20,0,0),Padding=new Thickness(28),Child=body});
+        var dial=new Grid{Width=150,Height=150,Margin=new Thickness(0,0,0,14)};
+        dial.Children.Add(new System.Windows.Shapes.Ellipse{Stroke=new SolidColorBrush(Color.FromRgb(139,33,47)),StrokeThickness=7,StrokeDashArray=new DoubleCollection{1,0.35}});
+        dial.Children.Add(new TextBlock{Text="\uE7FC",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=60,
+            HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
+        body.Children.Add(dial);
+        var state=Add(body,new TextBlock{FontSize=22,HorizontalAlignment=HorizontalAlignment.Center});
+        void UpdateBoost()=>state.Text=GameBoost.Pending?"Sessão ativa ou pendente de restauração":"Desativado";
+        UpdateBoost();
+        LabelLine(body,"A prioridade passa de normal para abaixo do normal. O aplicativo continua aberto. Ao sair, o atualizador tenta restaurar a prioridade.");
+        var apps=Add(body,new ComboBox{MinHeight=36});
+        var controls=Bar(body);
+        Local(controls,"Listar aplicativos",()=>{apps.ItemsSource=GameBoost.Apps();apps.IsDropDownOpen=true;return "Escolha um aplicativo de segundo plano.";});
+        Local(controls,"Ativar Game Boost",()=>{var a=Pick<GameApp>(apps);if(!Ask("Reduzir a prioridade de "+a+"?"))return "Cancelado.";GameBoost.Begin(a);UpdateBoost();return "Game Boost ativo para "+a;});
+        ((Button)controls.Children[1]).Style=(Style)FindResource("Primary");
+        Local(controls,"Restaurar prioridade",()=>{GameBoost.End();UpdateBoost();return "Sessão encerrada.";});
     }
     void SettingsPage()
     {

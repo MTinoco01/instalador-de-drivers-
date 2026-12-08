@@ -26,3 +26,5 @@ Compare-View '/connected' @($s.Devices | Where-Object InPresent)
 Compare-View '/disconnected' @($s.Devices | Where-Object { $_.InAll -and !$_.InPresent })
 Compare-View '/problem 28' @($s.Devices | Where-Object ActiveProblem -eq 28)
 
+Compare-View '/problem 43' @($s.Devices | Where-Object ActiveProblem -eq 43)
+if($s.ErrorCount -ne 0){throw 'Inventario incompleto. Confira os erros do scanner.'}

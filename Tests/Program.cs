@@ -33,6 +33,8 @@ catch(Exception ex)
 string root=Directory.CreateTempSubdirectory("Atualizador-").FullName;
 try
 {
+    DownloadCases.Run(root).GetAwaiter().GetResult();
+    IsolationCases.Run(root);
     RecoveryCases.Run(root);
     foreach (var kind in Enum.GetValues<Database>())
     {

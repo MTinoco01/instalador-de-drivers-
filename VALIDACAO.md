@@ -1,8 +1,32 @@
-## Executor administrativo preparado
+# Interface de 8 de dezembro de 2026
 
-A publicação x64 passou pelos testes nativos. A suíte abriu um Named Pipe local entre cliente e servidor no mesmo processo sem elevação, conferiu PID e SID e rejeitou pedidos inconsistentes. O teste de provisionamento rejeitou um arquivo adulterado em uma pasta temporária. A conferência sem elevação validou os 25 arquivos previstos.
+As nove etapas de Validar-Tudo passaram no Windows 10 x64. O teste WPF abriu a tela inicial, confirmou a opção online desligada, acionou o SCAN, conferiu os contadores e a busca, voltou à tela inicial e verificou o inventário e o bloqueio administrativo. O scanner e o PnPUtil concordaram em 190 instâncias presentes, 76 ausentes, uma com código 28 e nenhuma com código 43. A consulta local encontrou zero ofertas.
 
-A instalação em Arquivos de Programas e o diagnóstico com UAC ainda exigem execução local. A validação anterior não cobre a fronteira entre processos de privilégios diferentes, as permissões finais, a criação do ponto, a instalação ou a restauração de drivers.
+Em uma cópia temporária, duas ofertas simuladas para um dispositivo permitiram testar a contagem, os filtros e os botões Comparar e Ver oferta. A cópia protegida anterior foi preservada. O teste não instalou drivers.
+
+# Validação no Windows 10 22H2 x64 em 7 de dezembro de 2026
+
+## Resultado atual
+
+A compilação nativa usa o MSBuild do Visual Studio e o SDK .NET 10. O SQLite carregado nos testes foi 3.54.1. O scanner e o PnPUtil concordaram em 188 instâncias presentes, 78 ausentes, uma com código 28 e nenhuma com código 43. Esses totais dependem dos dispositivos ligados durante a leitura.
+
+A única instância com código 28 nessa leitura foi Synthetic Gamepad, enumerada por software. O inventário retornou o ID de hardware `SYNTHETICGamepad` e o compatível `SWD\Generic`, sem INF nem fornecedor. Esses dados não identificam com segurança o aplicativo de origem. A consulta offline ao Windows Update terminou sem ofertas. A disponibilidade online continua desconhecida. A prévia mostra a orientação no painel de detalhes e mantém alternativas em revisão quando falta o vínculo para backup.
+
+A suíte cobre comunicação entre dois processos sem elevação, limites dos quadros IPC, três bancos com isolamento WAL, chaves estrangeiras, esquema futuro, recuperação após interrupção, arquivos ZIP malformados, cópia OEM e API local assinada. A retomada HTTP foi simulada com nove variações. O teste WPF abre uma cópia temporária da prévia, verifica a leitura, o filtro, a orientação e o bloqueio do auxiliar fora da pasta protegida.
+
+A cópia instalada existe e seus 25 arquivos foram comparados com a publicação de referência. A conferência de permissões abrange a pasta e seus arquivos. A prévia permanece separada. Use `Validar-Tudo.cmd` para obter resultados atuais e `Testar-Auxiliar.cmd` para o diagnóstico que exige consentimento do Windows.
+
+## Ainda sem comprovação nesta rodada
+
+- Comunicação com o auxiliar efetivamente elevado.
+- Criação de ponto de restauração, instalação, reinicialização e reversão reais.
+- Download de uma oferta real pelo Windows Update e importação de um CAB remoto nesta rodada.
+- Execução em Windows 11 e ARM64. Casos simulados de arquitetura não substituem o teste em equipamento compatível.
+- Comparação integral com todas as regras do SRS/SDD e suporte a Linux.
+
+## Histórico de versões anteriores
+
+As notas abaixo descrevem etapas anteriores, inclusive ambientes sem SDK e testes que ainda não tinham sido executados na época.
 
 ## NativeBridge x64 validada em 7 de dezembro de 2026
 

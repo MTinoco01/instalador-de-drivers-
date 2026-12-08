@@ -25,7 +25,7 @@ public static class Download
             throw new InvalidDataException("Origem HTTPS não autorizada.");
         return u;
     }
-    static async Task<HttpResponseMessage> Open(string url,Dictionary<string,string>? form,long offset,string? etag,CancellationToken ct)
+    static async Task<(HttpResponseMessage Response,string Resource)> Open(HttpClient http,string url,Dictionary<string,string>? form,long offset,string? etag,CancellationToken ct)
     {
         var u=Official(url);
         for(int i=0;i<6;i++)
@@ -37,8 +37,8 @@ public static class Download
                 request.Headers.Range=new RangeHeaderValue(offset,null);
                 request.Headers.IfRange=new RangeConditionHeaderValue(EntityTagHeaderValue.Parse(etag!));
             }
-            var response=await Http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct);
-            if((int)response.StatusCode is <300 or >=400) return response;
+            var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct);
+            if((int)response.StatusCode is <300 or >=400) return (response,Matching.Digest(u.AbsoluteUri));
             using(response)
             {
                 if(form!=null || response.Headers.Location==null) throw new InvalidDataException("Redirecionamento inválido.");
@@ -49,31 +49,52 @@ public static class Download
     }
     public static async Task<string> Text(string url,CancellationToken ct,Dictionary<string,string>? form=null)
     {
-        using var response=await Open(url,form,0,null,ct);
+        using var response=(await Open(Http,url,form,0,null,ct)).Response;
         response.EnsureSuccessStatusCode();
         await response.Content.LoadIntoBufferAsync(12*1024*1024,ct);
         return await response.Content.ReadAsStringAsync(ct);
     }
-    public static async Task<string> FileAsync(string url,string? expected,CancellationToken ct)
+    public static Task<string> FileAsync(string url,string? expected,CancellationToken ct)=>
+        Fetch(Http,Storage.UserRoot,url,expected,ct);
+
+    // Um ETag é válido no recurso que o emitiu. Um redirecionamento pode mudar entre tentativas.
+    static (string? Resource,string? Tag) Resume(string path)
     {
+        if(!File.Exists(path) || new FileInfo(path).Length>4096) return default;
+        var lines=File.ReadAllLines(path);
+        if(lines.Length!=2 || lines[0].Length!=64 ||
+           !EntityTagHeaderValue.TryParse(lines[1],out var tag) || tag.IsWeak || tag.Tag=="*") return default;
+        return (lines[0],tag.ToString());
+    }
+
+    internal static async Task<string> Fetch(HttpClient http,string root,string url,string? expected,CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var source=Official(url);
         if(expected!=null && (expected.Length!=64 || !expected.All(char.IsAsciiHexDigit))) throw new ArgumentException("SHA-256 inválido.");
-        string dir=Path.Combine(Storage.UserRoot,"Downloads",Matching.Digest(url+"|"+expected));
+        string dir=Path.Combine(root,"Downloads",Matching.Digest(url+"|"+expected));
         Directory.CreateDirectory(dir);Archives.Ordinary(dir);
         using var gate=new FileStream(Path.Combine(dir,"lock"),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None);
-        string ext=Path.GetExtension(Official(url).AbsolutePath).ToLowerInvariant();
+        string ext=Path.GetExtension(source.AbsolutePath).ToLowerInvariant();
         string dest=Path.Combine(dir,"payload"+(ext is ".cab" or ".zip" or ".exe"?ext:".bin")),part=dest+".part",tag=part+".etag";
-        if(expected!=null && File.Exists(dest) && Archives.Sha(dest).Equals(expected,StringComparison.OrdinalIgnoreCase)) return dest;
+        void Record(string actual)=>Manifests.Atomic(dest+".json",JsonSerializer.SerializeToUtf8Bytes(new{url,sha256=actual,verifiedAgainstPin=expected!=null}));
+        if(expected!=null && File.Exists(dest) && Archives.Sha(dest).Equals(expected,StringComparison.OrdinalIgnoreCase))
+        {
+            Record(expected.ToLowerInvariant());
+            return dest;
+        }
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromMinutes(30));ct=deadline.Token;
         for(int attempt=0;attempt<2;attempt++)
         {
-            string? etag=File.Exists(tag)?File.ReadAllText(tag):null;
+            var (previous,etag)=Resume(tag);
             long offset=etag!=null && File.Exists(part)?new FileInfo(part).Length:0;
-            using var response=await Open(url,null,offset,etag,ct);
+            var opened=await Open(http,url,null,offset,etag,ct);
+            using var response=opened.Response;
             var range=response.Content.Headers.ContentRange;
             bool append=response.StatusCode==HttpStatusCode.PartialContent;
             if(response.StatusCode==HttpStatusCode.RequestedRangeNotSatisfiable ||
-                (append && (offset==0 || range?.Unit!="bytes" || range.From!=offset || range.Length==null ||
+                (append && (offset==0 || previous!=opened.Resource || range?.Unit!="bytes" || range.From!=offset || range.Length==null ||
                     range.To!=range.Length-1 || response.Headers.ETag?.ToString()!=etag)))
             { File.Delete(tag);continue; }
             if(!append) offset=0;
@@ -83,7 +104,8 @@ public static class Download
             await using(var output=new FileStream(part,append?FileMode.Append:FileMode.Create,FileAccess.Write,FileShare.None))
             {
                 File.Delete(tag);
-                if(response.Headers.ETag is {IsWeak:false} strong) File.WriteAllText(tag,strong.ToString());
+                if(response.Headers.ETag is {IsWeak:false} strong)
+                    Manifests.Atomic(tag,Encoding.UTF8.GetBytes(opened.Resource+"\n"+strong));
                 using var input=await response.Content.ReadAsStreamAsync(ct);
                 byte[] b=new byte[65536];long n=offset;
                 for(int k;(k=await input.ReadAsync(b,ct))>0;)
@@ -96,9 +118,10 @@ public static class Download
             }
             string actual=Archives.Sha(part);
             File.Delete(tag);
+            if(append && attempt==0 && expected!=null && !actual.Equals(expected,StringComparison.OrdinalIgnoreCase)) continue;
             if(expected!=null && !actual.Equals(expected,StringComparison.OrdinalIgnoreCase)) throw new CryptographicException("SHA-256 divergente.");
             File.Move(part,dest,true);
-            Manifests.Atomic(dest+".json",JsonSerializer.SerializeToUtf8Bytes(new{url,sha256=actual,verifiedAgainstPin=expected!=null}));
+            Record(actual);
             return dest;
         }
         throw new IOException("Não foi possível retomar a transferência.");

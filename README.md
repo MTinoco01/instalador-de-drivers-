@@ -1,5 +1,55 @@
 # Atualizador para Windows 10 e 11
 
+## Comece pelo SCAN
+
+[Ver tela inicial](docs/interface/inicio.png) · [Ver resultado local](docs/interface/resultado.png) · [Ver exemplo com ofertas simuladas](docs/interface/oferta-teste.png)
+
+O campo **Buscar** filtra por nome, identificador, fornecedor ou versão. A lista ao lado separa versões mais recentes, ofertas para revisar e problemas do Windows. O título conta cada dispositivo uma vez, mesmo quando duas fontes oferecem pacotes para ele. O contador de ofertas inclui as alternativas de ambas as fontes.
+
+Abra **Abrir.cmd** e clique no círculo **SCAN**. A tela inicial usa o inventário do Windows, o catálogo desta edição e o cache local do Windows Update. Para consultar a fonte online configurada no Windows, marque a opção antes de iniciar. A leitura não instala drivers. Ao abrir outras áreas antes do primeiro scan, o aplicativo pode ler o inventário necessário para essas telas.
+
+O resumo separa ofertas e problemas PnP. **Comparar** abre a alternativa do catálogo em Resultados. **Ver oferta** mostra os dados do Windows Update e a opção de baixar e indexar. **Ver dispositivo** abre o diagnóstico. Um pacote oferecido ainda pode exigir revisão. Uma consulta parcial ou sem ofertas não comprova que todos os drivers estejam atualizados.
+
+Use **Novo scan** para repetir a busca. A prévia tem catálogo próprio. Para incluir pacotes manuais, abra **Fontes**. A cópia administrativa instalada permanece na versão anterior.
+
+## Qual arquivo abrir
+
+| Arquivo | Uso |
+|---|---|
+| `Abrir-Previa.cmd` | Abre a última prévia testada, com os novos diagnósticos e uma pasta de dados própria. |
+| `Abrir.cmd` | Abre a interface nova quando há prévia. Para acessar os dados da publicação anterior, execute `Abrir.cmd --projeto`. |
+| `Abrir-Instalado.cmd` | Abre a cópia protegida em Arquivos de Programas. |
+| `Testar-Auxiliar.cmd` | Solicita UAC para diagnóstico de leitura na cópia protegida. |
+| `Validar-Tudo.cmd` | Compila o código, testa a integração e grava relatórios locais. Execute como usuário comum. |
+
+Na prévia, abra **Dispositivos** e selecione **Problema ativo**. O painel de detalhes explica o código observado. Para o código 28, uma correspondência do catálogo fica em revisão ou bloqueada. Sem o driver atual para exportar, a instalação automática continua bloqueada.
+
+Cada publicação de prévia começa com dados separados em `artifacts\preview\<id>\Dados`. Os catálogos anteriores, as preferências e os históricos permanecem onde estavam. A prévia usa a ponte nativa e mantém as operações administrativas desabilitadas. Para testar novamente a edição protegida, use o atalho específico.
+
+### Compilação e validação local
+
+No PowerShell 7, execute na raiz do projeto, com o SDK .NET 10, Visual Studio Build Tools 2022 C++ v143, Windows SDK e pacotes NuGet locais. O script chama MSBuild para C++ e o SDK .NET para C#. A compilação direta da solução inteira por `dotnet build` pode falhar com MSB4278.
+
+```powershell
+.\build.ps1 -BuildOnly -Offline
+.\build.ps1 -Preview -Offline
+.\Validar-Tudo.cmd
+```
+
+O primeiro comando compila sem publicar. O segundo também compila, publica em uma nova pasta e só troca a referência da prévia após os testes. Ambos preservam `dist` e a instalação protegida. Retire `-Offline` da compilação se precisar restaurar pacotes do NuGet.
+
+A validação grava `Resumo.md`, `resultado.json` e um log por etapa em `artifacts\validacao\<data-hora>`. O retorno 0 indica sucesso nas etapas executadas, 1 indica falha e 2 indica dependência ausente. A conferência adicional de schemas usa Node com `node:sqlite`. O teste WPF só roda quando existe prévia e verifica essa publicação. Gere outra prévia depois de mudar a interface. A integração sempre usa a compilação atual. O teste de cópia OEM exporta um pacote pequeno para uma pasta temporária. O catálogo HTTP de teste usa loopback e os downloads usam respostas simuladas.
+
+A verificação da instalação compara os arquivos protegidos com o manifesto de `dist` e confere proprietários e permissões de escrita. Essa comparação local não comprova a identidade do editor. A validação automática não pede UAC, instala drivers nem cria pontos de restauração.
+
+## Testar o auxiliar no Windows
+
+Dê dois cliques em **Testar-Auxiliar.cmd** como usuário comum. O atalho confere os arquivos da instalação, abre ou reutiliza a janela instalada e aciona o diagnóstico na aba **Backups**. Confirme o pedido do Windows para o auxiliar da pasta de instalação. Leia o resultado no rodapé do aplicativo, inclusive eventuais itens pendentes. O diagnóstico não instala drivers nem cria pontos de restauração.
+
+O atalho mantém o resultado no terminal e salva um arquivo de texto por tentativa em `artifacts\diagnosticos` após acionar o botão. Se não identificar uma resposta nova em 150 segundos, registra a falta de confirmação. Confira o aplicativo antes de repetir. Revise os detalhes antes de compartilhar o relatório, pois mensagens de erro podem conter caminhos locais.
+
+Para apenas localizar o botão, execute `Testar-Auxiliar.cmd -SomenteAbrir`. Se a instalação ainda não existir, execute **Configurar-Auxiliar.cmd** primeiro. A cópia portátil continua disponível por **Abrir.cmd**.
+
 ## Pesquisa para vários dispositivos
 
 Abra **Atualizações → Pesquisar vários dispositivos**. A lista usa o inventário disponível na abertura da janela. Feche e reabra a pesquisa após conectar outro dispositivo. Filtre por problema PnP ou ausência de INF, ou selecione os itens individualmente. A lista começa com todos os presentes que têm ID pesquisável.
@@ -131,7 +181,7 @@ Os bancos catalog.db e inventory.db, pacotes, preferências e logs ficam em %Loc
 
 Execute **Configurar-Auxiliar.cmd** como usuário comum a partir de uma cópia confiável do projeto. A janela do Windows solicita elevação para provisionar os executáveis em Arquivos de Programas. Confira a origem antes de confirmar. O manifesto SHA-256 local detecta divergências em relação à compilação testada. Quem puder modificar o código e o manifesto também poderá substituí-los. A distribuição de desenvolvimento ainda não tem assinatura de editor.
 
-O instalador aceita somente a lista de arquivos prevista, confere os hashes antes e depois da cópia e recusa substituir uma instalação diferente. A interface volta a abrir como usuário comum. Nas próximas vezes, execute **Abrir-Instalado.cmd** para usar a cópia protegida. **Abrir.cmd** continua abrindo o projeto. A cópia instalada usa o catálogo e as preferências em %LocalAppData%\Atualizador. O histórico portátil permanece no projeto e não é migrado automaticamente.
+O instalador aceita somente a lista de arquivos prevista, confere os hashes antes e depois da cópia e recusa substituir uma instalação diferente. A interface volta a abrir como usuário comum. Nas próximas vezes, execute **Abrir-Instalado.cmd** para usar a cópia protegida. **Abrir.cmd --projeto** abre a publicação anterior. A cópia instalada usa o catálogo e as preferências em %LocalAppData%\Atualizador. O histórico portátil permanece no projeto e não é migrado automaticamente.
 
 Na cópia instalada, abra **Backups → Testar auxiliar · UAC**. Confirme com a mesma conta. O diagnóstico verifica o canal autenticado, a plataforma, SQLite, a DLL, o log de inicialização, o PnPUtil e a leitura dos pontos existentes. Esse teste não cria pontos nem altera drivers. Valide a instalação e a reversão de pacotes em uma VM com snapshot antes de usar essas operações no computador principal.
 

@@ -10,6 +10,12 @@ public sealed record UpdateRow(Offer Offer,Device? Device,string Match)
     public string Provider=>Offer.Provider??"Não informado";
     public string Offered=>TitleVersion(Offer.Title)?.ToString()??"Não informada";
     public string Date=>Offer.DriverDate?.ToString("dd/MM/yyyy")??"—";
+    public bool IndicatesNewerVersion =>
+        Device is { ActiveProblem:null } d && Match=="Hardware" &&
+        !string.IsNullOrWhiteSpace(d.Provider) && string.Equals(d.Provider,Offer.Provider,StringComparison.OrdinalIgnoreCase) &&
+        !(d.DriverDate is DateOnly installed && Offer.DriverDate<installed) &&
+        Version.TryParse(Installed,out var old) && TitleVersion(Offer.Title) is Version next && next>old;
+
     public string Assessment
     {
         get

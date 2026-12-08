@@ -1,12 +1,20 @@
-﻿param(
+param(
     [ValidateSet('x64','ARM64')] [string]$Arch = $(if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -eq 'Arm64') {'ARM64'} else {'x64'}),
     [ValidateSet('Debug','Release')] [string]$Configuration = 'Release',
-    [switch]$RequireNative, [switch]$ManagedOnly, [switch]$Offline, [switch]$Run
+    [switch]$RequireNative, [switch]$ManagedOnly, [switch]$Offline, [switch]$Run, [switch]$BuildOnly, [switch]$Preview
 )
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
     $env:Path="$env:ProgramFiles\dotnet;$env:Path"
+    if($Preview){
+        if($BuildOnly -or $ManagedOnly -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne $Arch){
+            throw 'Preview exige a arquitetura local e publicacao nativa.'
+        }
+        $RequireNative=$true
+    }
+    if($BuildOnly -and ($ManagedOnly -or $Run)){throw 'BuildOnly exige a compilacao nativa sem Run.'}
+    if($BuildOnly){$RequireNative=$true}
     $extra=@()
     if($Offline){$extra=@("--source","$HOME\.nuget\packages")}
     $msbuild=(Get-Command MSBuild.exe -ErrorAction SilentlyContinue).Source
@@ -40,9 +48,15 @@ try {
         & dotnet build "$project\$project.csproj" -c $Configuration "-p:Platform=$Arch" @extra
         if ($LASTEXITCODE) { throw "Falha ao compilar $project." }
     }
+    if($BuildOnly){Write-Host 'Compilacao concluida sem alterar dist.';return}
     $rid='win-'+$Arch.ToLowerInvariant()
     $output="bin\$Arch\$Configuration\net10.0-windows\$rid"
     $dest=Join-Path $PSScriptRoot "dist"
+    if($Preview){
+        $dest=Join-Path $PSScriptRoot ('artifacts\preview\'+[guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($dest)
+        Set-Content -LiteralPath (Join-Path $dest 'portable.flag') -Value 'Dados isolados da previa'
+    }
     if (!(Test-Path $dest)) { New-Item -ItemType Directory -Path $dest | Out-Null }
     $marker=Join-Path $dest "native-tested.flag"
     if(Test-Path -LiteralPath $marker){Remove-Item -LiteralPath $marker}
@@ -60,6 +74,10 @@ try {
         . (Join-Path $PSScriptRoot 'Arquivos-Nativos.ps1')
         Get-ReleaseHashes $dest | Set-Content -LiteralPath (Join-Path $dest 'release.sha256') -Encoding ascii
         Set-Content -LiteralPath $marker -Value "Testes locais de leitura concluídos"
+        if($Preview){
+            $pointer=Join-Path $PSScriptRoot 'artifacts\preview\atual.txt'
+            [IO.File]::WriteAllText($pointer,[IO.Path]::GetFileName($dest))
+        }
         if ($Run) { & "$dest\Ui.exe" }
     } else { Write-Warning "Compilação cruzada. Execute Tests\$output\Tests.exe no Windows $Arch." }
     Write-Host "Interface em $dest\Ui.exe"

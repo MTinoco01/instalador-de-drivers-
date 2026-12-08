@@ -34,3 +34,28 @@ function Assert-InstalledRelease([string]$Folder,[string[]]$Expected,[string]$Di
         if($entry.Name -notin $allowed){throw "Item inesperado na pasta protegida: $($entry.Name)"}
     }
 }
+
+function Assert-InstallDescriptor([Security.AccessControl.FileSystemSecurity]$Acl,[string]$Name) {
+    $trusted='S-1-5-32-544','S-1-5-18'
+    $sid=[Security.Principal.SecurityIdentifier]
+    if($Acl.GetOwner($sid).Value -notin $trusted){throw "Proprietario inesperado em $Name"}
+    $raw=[Security.AccessControl.RawSecurityDescriptor]::new($Acl.GetSecurityDescriptorBinaryForm(),0)
+    if($null -eq $raw.DiscretionaryAcl){throw "Permissoes ausentes em $Name"}
+    $read=[int]([Security.AccessControl.FileSystemRights]::ReadAndExecute -bor [Security.AccessControl.FileSystemRights]::Synchronize)
+    foreach($ace in $raw.DiscretionaryAcl){
+        if($ace.AceType -eq 'AccessDenied'){continue}
+        if($ace.AceType -ne 'AccessAllowed'){throw "Permissao desconhecida em $Name"}
+        if($ace.SecurityIdentifier.Value -notin $trusted -and ($ace.AccessMask -band (-bnot $read))){
+            throw "Permissao excessiva em $Name"
+        }
+    }
+}
+
+function Assert-ProtectedInstall([string]$Folder,[string[]]$Expected,[string]$Digest){
+    Assert-InstalledRelease $Folder $Expected $Digest
+    $items=@(Get-Item -LiteralPath $Folder -Force -ErrorAction Stop)+@(Get-ChildItem -LiteralPath $Folder -Force -ErrorAction Stop)
+    foreach($item in $items){
+        Assert-InstallDescriptor (Get-Acl -LiteralPath $item.FullName -ErrorAction Stop) $item.Name
+    }
+    Write-Host 'Proprietarios e permissoes de escrita conferidos.'
+}

@@ -11,6 +11,12 @@ static class UpdateCases
         Device[] devices=[D("1"),D("2"),D("3",Presence.Absent),D("4",Presence.Unknown)];
         var o=new Offer("test",1,"Vendor - 1.10.0.0","pci\\abc","vendor",false);
         UpdateRow First(Offer x)=>UpdateRow.Map(devices,[x])[0];
+        Check(First(o).IndicatesNewerVersion,"versão maior com ID exato");
+        Check(!First(o with{Title="Vendor - 1.9.0.0"}).IndicatesNewerVersion,"mesma versão");
+        Check(!First(o with{Provider="outro"}).IndicatesNewerVersion,"fornecedor divergente");
+        Check(!First(o with{Hardware=@"PCI\GEN"}).IndicatesNewerVersion,"ID apenas compatível");
+        Check(!First(o with{Hardware="sem dispositivo"}).IndicatesNewerVersion,"oferta sem vínculo");
+        Check(!First(o with{DriverDate=new DateOnly(2020,1,1)}).IndicatesNewerVersion,"data anterior");
         var rows=UpdateRow.Map(devices,[o,o]);
         Check(rows.Length==2 && rows.All(r=>r.Match=="Hardware" && r.Assessment=="Versão maior no título"),"IDs completos, presença e versão numérica");
         Check(UpdateRow.Map(devices,[o,o with{Revision=2}]).Length==4,"revisões distintas");

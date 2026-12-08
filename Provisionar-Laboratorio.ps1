@@ -15,7 +15,7 @@ $expected=[Text.Encoding]::ASCII.GetString($bytes).TrimEnd() -split '\r?\n'
 Assert-Release $source $expected
 Write-Host "Publicação conferida · $($expected.Count) arquivos · SHA-256 do manifesto $digest"
 if(Test-Path -LiteralPath $target){
-    Assert-InstalledRelease $target $expected $digest
+    Assert-ProtectedInstall $target $expected $digest
     Write-Host 'A mesma versão já está instalada.'
     return
 }
@@ -28,7 +28,7 @@ if(!$admin){
     $arguments='-NoLogo -NoProfile -File "'+$PSCommandPath+'" -ExpectedManifest '+$digest
     $proc=Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -ArgumentList $arguments -Verb RunAs -WorkingDirectory $programs -WindowStyle Normal -Wait -PassThru
     if($proc.ExitCode -ne 0){throw "O provisionamento não terminou. Código $($proc.ExitCode)."}
-    Assert-InstalledRelease $target $expected $digest
+    Assert-ProtectedInstall $target $expected $digest
     return
 }
 $stage=Join-Path $programs ('Atualizador-preparo-'+[guid]::NewGuid().ToString('N'))
@@ -55,6 +55,6 @@ foreach($file in Get-ChildItem -LiteralPath $stage -File -Force){
 }
 if([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($stage)) -ne $programs -or
    [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($target)) -ne $programs){throw 'Destino inesperado.'}
-Assert-InstalledRelease $stage $expected $digest
+Assert-ProtectedInstall $stage $expected $digest
 [IO.Directory]::Move($stage,$target)
 Write-Host "Cópia protegida preparada em $target"

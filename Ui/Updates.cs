@@ -38,7 +38,7 @@ public partial class MainWindow
         var actions=Bar(p);
         Add(actions,locate).Click+=(_,_)=>{
             if(offersGrid.SelectedItem is not UpdateRow {Device:Device device})return;
-            Search.Clear();Filter.SelectedIndex=0;Pages.SelectedIndex=0;
+            Search.Clear();Filter.SelectedIndex=0;Pages.SelectedItem=DevicesTab;
             Rows.SelectedItem=device;Rows.ScrollIntoView(device);
         };
         Add(actions,download).Click+=ImportOffer;
@@ -52,13 +52,13 @@ public partial class MainWindow
         Pages.SelectedItem=updatesTab;
         await SearchOffers(true);
     }
-    async Task SearchOffers(bool online)
+    async Task<bool> SearchOffers(bool online)
     {
-        if(waiting!=null)return;
+        if(waiting!=null)return false;
         if(importing || pendingSearch is {IsCompleted:false})
         {
             queryState.Text="Aguarde o Windows concluir a operação anterior e tente novamente.";
-            return;
+            return false;
         }
         using var scope=CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
         waiting=scope;cancelWait.IsEnabled=true;
@@ -72,7 +72,7 @@ public partial class MainWindow
             sourceStamp=$"{source} · {DateTime.Now:dd/MM/yyyy HH:mm:ss}";
             offersGrid.SelectedItem=null;
             RenderOffers();
-            queryState.Text="Consulta concluída.";
+            queryState.Text="Consulta concluída.";return true;
         }
         catch(Exception ex) when(ex is TimeoutException or OperationCanceledException)
         {
@@ -80,6 +80,7 @@ public partial class MainWindow
         }
         catch(Exception ex){queryState.Text=$"Falha na consulta ({ex.HResult:X8}) · {ex.Message} A lista não foi atualizada.";}
         finally{waiting=null;cancelWait.IsEnabled=false;ShowOffer();}
+        return false;
     }
 
     void RenderOffers()

@@ -45,6 +45,13 @@ public static class ScannerCases
         Check(Make(28,0).ActiveProblem==null,"DN_HAS_PROBLEM ausente");
         Check(Make(43,0x400,13).ActiveProblem==null,"CONFIGRET falhou");
         Check(Make(0).DriverDate==new DateOnly(2020,1,1),"data civil UTC");
+        var virtualPad=new Device{InstanceId=@"swd\sample",Presence=Presence.Present,ConfigRet=0,DevNodeStatus=0x400,RawProblem=28};
+        Check(DeviceAdvice.Describe(virtualPad).Contains("aplicativo que o criou"),"orientação SWD");
+        Check(DeviceAdvice.Describe(virtualPad).Contains("backup"),"sem INF");
+        Check(DeviceAdvice.Describe(Make(28)).Contains("IDs de hardware"),"pesquisa de hardware");
+        Check(DeviceAdvice.Describe(Make(43)).Contains("eventos"),"investigar código 43");
+        Check(!DeviceAdvice.Describe(Make(28,0)).Contains("bloqueada"),"ignorar problema inativo");
+        Check(DeviceAdvice.Describe(Make(28,0x400,13)).Contains("Repita"),"estado indisponível");
         var restored=JsonSerializer.Deserialize<Device>(JsonSerializer.Serialize(Make(28)));
         Check(restored?.ActiveProblem==28,"JSON");
         Console.WriteLine("Scanner · testes sintéticos OK");

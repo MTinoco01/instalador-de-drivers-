@@ -22,3 +22,22 @@ $rejected=$false
 try{Assert-Release $folder $expected}catch{$rejected=$_.Exception.Message -like '*divergentes*'}
 if(!$rejected){throw 'Alteração aceita.'}
 Write-Host 'Manifesto local OK · alteração rejeitada e arquivo extra excluído da lista.'
+
+function Test-Descriptor([string]$Sddl,[bool]$Expected){
+    $acl=[Security.AccessControl.FileSecurity]::new()
+    $acl.SetSecurityDescriptorSddlForm($Sddl)
+    $accepted=$true
+    try{Assert-InstallDescriptor $acl 'teste.dll'}catch{
+        if($_.Exception.Message -notmatch '^(Proprietario inesperado|Permissao excessiva|Permissoes ausentes)'){throw}
+        $accepted=$false
+    }
+    if($accepted -ne $Expected){throw "Resultado inesperado para $Sddl"}
+}
+Test-Descriptor 'O:BAD:(A;;FA;;;BA)(A;;FA;;;SY)(A;;FRFX;;;BU)' $true
+Test-Descriptor 'O:SYD:(A;;FA;;;SY)(A;;FR;;;WD)' $true
+Test-Descriptor 'O:BUD:(A;;FR;;;BU)' $false
+Test-Descriptor 'O:BAD:(A;;FW;;;BU)' $false
+Test-Descriptor 'O:BAD:(A;;WD;;;AU)' $false
+Test-Descriptor 'O:BAD:(A;;SD;;;WD)' $false
+Test-Descriptor 'O:BAD:(A;;GA;;;WD)' $false
+Write-Host 'Sete cenarios de permissoes OK.'

@@ -63,6 +63,36 @@ static class PipeCases
         }
     }
 
+    static async Task Frames()
+    {
+        // Testa o enquadramento sem depender de temporização entre processos.
+        static async Task RejectAsync<T>(Func<Task> operation) where T:Exception
+        {
+            try { await operation(); }
+            catch(T) { return; }
+            throw new Exception($"Esperado {typeof(T).Name}");
+        }
+        static Task<byte[]> Read(byte[] data)=>Broker.Receive(new MemoryStream(data),0,default);
+        await RejectAsync<EndOfStreamException>(()=>Read([0,0,0]));
+        await RejectAsync<EndOfStreamException>(()=>Read([0,0,0,0,2,0,0,0,42]));
+        await RejectAsync<InvalidDataException>(()=>Read([1,0,0,0,1,0,0,0,42]));
+        await RejectAsync<InvalidDataException>(()=>Read(new byte[8]));
+        await RejectAsync<InvalidDataException>(()=>Read([0,0,0,0,255,255,255,255]));
+        await RejectAsync<InvalidDataException>(()=>Read([0,0,0,0,1,0,4,0]));
+        using var wire=new MemoryStream();
+        await RejectAsync<InvalidDataException>(()=>Broker.Send(wire,0,Array.Empty<byte>(),default));
+        await RejectAsync<InvalidDataException>(()=>Broker.Send(wire,0,new byte[262145],default));
+        Check(wire.Length==0,"envio rejeitado sem escrita parcial");
+        var maximum=new byte[262144];
+        maximum[^1]=123;
+        await Broker.Send(wire,0,maximum,default);
+        await Broker.Send(wire,1,new byte[]{42},default);
+        wire.Position=0;
+        await RejectAsync<OperationCanceledException>(()=>Broker.Receive(wire,0,new CancellationToken(true)));
+        Check((await Broker.Receive(wire,0,default)).SequenceEqual(maximum),"limite inclusivo do pipe");
+        Check((await Broker.Receive(wire,1,default)).Single()==42 && wire.Position==wire.Length,"quadros consecutivos");
+        Console.WriteLine("IPC OK: limites, truncamento, sequencia e cancelamento");
+    }
     public static async Task Run()
     {
         string nonce=Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
@@ -79,6 +109,7 @@ static class PipeCases
             Reject<InvalidDataException>(()=>Broker.Validate(bad,nonce,now));
         using var identity=WindowsIdentity.GetCurrent();
         string sid=identity.User!.Value;
+        await Frames();
         await SeparateProcesses(sid);
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var ct=timeout.Token;

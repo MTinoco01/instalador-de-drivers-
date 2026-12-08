@@ -22,15 +22,15 @@ public partial class MainWindow : Window
     bool running, pending;
     string warning="";
     ulong selectedSeen;
-    public MainWindow() { InitializeComponent(); BuildPages(); }
+    public MainWindow() { InitializeComponent(); BuildPages(); SetupNavigation(); }
 
-    async void Start(object sender,RoutedEventArgs e)
+    void Start(object sender,RoutedEventArgs e)
     {
         try { watch=DeviceWatch.Open(); }
         catch (Exception ex) { warning="Monitoramento periódico. "+ex.Message; }
         timer.Tick+=Tick;
         timer.Start();
-        await Refresh(true);
+        Pages.SelectedItem=Home;
     }
     void Stop(object? sender,EventArgs e)
     {
@@ -46,7 +46,7 @@ public partial class MainWindow : Window
         ulong revision=watch?.Revision() ?? 0;
         ulong targeted=selectedWatch?.Revision() ?? 0;
         if (revision!=seen || targeted!=selectedSeen) { seen=revision; selectedSeen=targeted; pending=true; earliest=DateTime.UtcNow.AddSeconds(1); }
-        if (prefs.AutoScan && !running && (DateTime.UtcNow>=next || (pending && DateTime.UtcNow>=earliest))) await Refresh(false);
+        if (current!=null && !scanning && prefs.AutoScan && !running && (DateTime.UtcNow>=next || (pending && DateTime.UtcNow>=earliest))) await Refresh(false);
     }
     async void RefreshClick(object sender,RoutedEventArgs e) => await Refresh(false);
     async Task Refresh(bool first)
@@ -142,7 +142,7 @@ public partial class MainWindow : Window
         {
             1=>d.Presence==Presence.Present, 2=>d.Presence==Presence.Absent, 3=>d.ActiveProblem!=null,
             4=>d.Presence==Presence.Unknown, 5=>Different(d), _=>true
-        }).Where(d=>Contains(d.Name)||Contains(d.InstanceId)||Contains(d.ClassName)||Contains(d.InfPath)||
+        }).Where(d=>Contains(d.Name)||Contains(d.InstanceId)||Contains(d.ClassName)||Contains(d.InfPath)||Contains(d.Diagnosis)||
             d.HardwareIds.Any(Contains)||d.CompatibleIds.Any(Contains))
             .OrderByDescending(d=>d.ActiveProblem!=null).ThenBy(d=>d.Name).ToArray();
         Rows.ItemsSource=list;
@@ -163,7 +163,8 @@ public partial class MainWindow : Window
     }
     void ShowDetails()
     {
-        if (Rows.SelectedItem is not Device d) { Details.Clear(); return; }
+        if (Rows.SelectedItem is not Device d) { Details.Clear(); Advice.Text=""; return; }
+        Advice.Text=DeviceAdvice.Describe(d);
         previous.TryGetValue(d.InstanceId,out var old);
         var info=new {
             current!.Generation, current.Host, current.Issues,
