@@ -221,14 +221,13 @@ public partial class MainWindow
     }
     void ToolsPage()
     {
-        var p=Page("Diagnóstico","Áudio, rede, vídeo e jogos","Os diagnósticos leem o estado local. O verificador de DLLs não executa o arquivo selecionado.");
+        var p=Page("Diagnóstico","Áudio, rede, vídeo e jogos","Selecione Som, Rede ou Tela para ajustar o computador aqui mesmo.");
         var bar=Bar(p);
         ButtonFor(bar,"Gerar diagnóstico",async ()=>{
             var s=current??throw new InvalidOperationException("Aguarde a varredura.");
             return $"Tela principal · {SystemParameters.PrimaryScreenWidth:N0} × {SystemParameters.PrimaryScreenHeight:N0} unidades lógicas\n"+await Task.Run(()=>Diagnostics.Report(s));
         });
-        foreach(var pair in new[]{("Som","sound"),("Rede","network-status"),("Tela","display")})
-            Local(bar,pair.Item1,()=>{Process.Start(new ProcessStartInfo("ms-settings:"+pair.Item2){UseShellExecute=true});return "Configurações do Windows abertas.";});
+        AddDeviceControls(p,bar);
         ButtonFor(bar,"Verificar DLLs de um jogo",async ()=>{
             var f=new OpenFileDialog{Filter="Aplicativos Windows|*.exe;*.dll"};
             return f.ShowDialog()==true?await Task.Run(()=>Diagnostics.Inspect(f.FileName)):"Cancelado.";

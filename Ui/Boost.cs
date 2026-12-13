@@ -39,10 +39,7 @@ sealed class BoostMeter
         }
         catch {unavailable=true;return null;}
     }
-    public record Sample(string Cpu,string Gpu,string Ram)
-    {
-        public override string ToString()=>$"CPU   {Cpu}       GPU   {Gpu}       RAM   {Ram}";
-    }
+    public record Sample(string Cpu,string Gpu,string Ram);
     public Sample Read()
     {
         string cpu="—",ram="—";
@@ -94,16 +91,23 @@ public partial class MainWindow
         var muted=new SolidColorBrush(Color.FromRgb(190,186,199));
         var hero=Add(page,new Border{CornerRadius=new CornerRadius(16),Padding=new Thickness(22,18,22,18),
             Background=new LinearGradientBrush(Color.FromRgb(72,18,34),Color.FromRgb(26,22,32),0)});
+        var idleBackground=hero.Background;
+        var activeBackground=new LinearGradientBrush(Color.FromRgb(12,64,49),Color.FromRgb(19,29,32),0);
+        var green=new SolidColorBrush(Color.FromRgb(101,230,164));
+        hero.BorderThickness=new Thickness(1);
         var head=new DockPanel();hero.Child=head;
         var emblem=new Border{Width=72,Height=72,Background=new SolidColorBrush(Color.FromRgb(113,28,48)),
             CornerRadius=new CornerRadius(36),Margin=new Thickness(0,0,20,0),BorderBrush=accent,BorderThickness=new Thickness(1),
             Child=new TextBlock{Text="\uE7FC",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=36,
                 HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
+        var idleIcon=emblem.Background;
+        var activeIcon=new SolidColorBrush(Color.FromRgb(15,94,66));
         head.Children.Add(emblem);
         var actions=new WrapPanel{VerticalAlignment=VerticalAlignment.Center};
         DockPanel.SetDock(actions,Dock.Right);head.Children.Add(actions);
         var heading=new StackPanel{VerticalAlignment=VerticalAlignment.Center};head.Children.Add(heading);
-        heading.Children.Add(new TextBlock{Text="SESSÃO DE JOGO",Foreground=accent,FontWeight=FontWeights.Bold,FontSize=12});
+        var caption=new TextBlock{Text="SESSÃO DE JOGO",Foreground=accent,FontWeight=FontWeights.Bold,FontSize=12};
+        heading.Children.Add(caption);
         var state=Add(heading,new TextBlock{FontSize=21,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap});
         var hint=new TextBlock{Foreground=Brushes.LightGray,TextWrapping=TextWrapping.Wrap};
         heading.Children.Add(hint);
@@ -133,8 +137,6 @@ public partial class MainWindow
         var ram=Metric("RAM","\uE964","Memória física em uso");
         var live=new TextBlock{FontSize=12,Foreground=muted,TextWrapping=TextWrapping.Wrap};
         page.Children.Add(live);
-        var comparison=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightGray};
-        page.Children.Add(comparison);
         var columns=new Grid();
         columns.ColumnDefinitions.Add(new ColumnDefinition());
         columns.ColumnDefinitions.Add(new ColumnDefinition());
@@ -205,7 +207,8 @@ public partial class MainWindow
         Local(tools,"Atualizar lista",()=>{Load(BoostCandidates());return $"{all.Length} janelas disponíveis.";});
         Render();
         var meter=new BoostMeter();
-        string latest="",before="",session="";
+        string session="";
+        bool loadedMetrics=false;
         GameApp? watching=null;
         bool active=false,first=true,reading=false,waitingGame=false,detecting=false;
         var existing=new HashSet<GameApp>();
@@ -216,7 +219,10 @@ public partial class MainWindow
             bool pending=GameBoost.Pending;
             Count();
             hint.Visibility=pending?Visibility.Collapsed:Visibility.Visible;
-            settings.IsEnabled=background.IsEnabled=!pending;
+            columns.Visibility=pending?Visibility.Collapsed:Visibility.Visible;
+            hero.Background=active?activeBackground:idleBackground;
+            emblem.Background=active?activeIcon:idleIcon;
+            hero.BorderBrush=emblem.BorderBrush=caption.Foreground=active?green:accent;
             state.Foreground=active?Brushes.Aquamarine:Brushes.White;
             state.Text=pending?(active?session:"Restauração pendente"):"Desativado";
             actions.Children[0].Visibility=pending?Visibility.Collapsed:Visibility.Visible;
@@ -226,7 +232,7 @@ public partial class MainWindow
         {
             watching=null;
             GameBoost.End();
-            ownsBoost=active=waitingGame=false;generation++;first=true;latest="";
+            ownsBoost=active=waitingGame=false;generation++;first=true;loadedMetrics=false;
             Status();
             return "Sessão encerrada. Configurações restauradas quando ainda estavam sob controle do Game Boost.";
         }
@@ -249,8 +255,6 @@ public partial class MainWindow
                 waitingGame=game==null && power;
                 existing=all.Select(x=>x.App).ToHashSet();
                 session=$"Ativo  ·  {game?.Name??(waitingGame?"Aguardando jogo":"Leve")}  ·  {selected.Count} em segundo plano"+(power?"  ·  Alto desempenho":"");
-                before=latest==""?"Sem leitura":latest;
-                comparison.Text="Antes   "+before+"\nAguardando nova amostra…";
                 return session;
             }
             finally{Status();}
@@ -295,7 +299,7 @@ public partial class MainWindow
                 try{if(!GameBoost.Running(watching))output.Text=Restore();}
                 catch(Exception ex){watching=null;output.Text="Restaure manualmente. "+ex.Message;}
             }
-            if(!page.IsVisible){latest="";return;}
+            if(!page.IsVisible){loadedMetrics=false;return;}
             if(reading || DateTime.UtcNow<nextRead)return;
             reading=true;
             int version=generation;
@@ -308,13 +312,12 @@ public partial class MainWindow
                         (first || !items.Select(x=>x.App).SequenceEqual(all.Select(x=>x.App))))Load(items);
                     first=false;nextList=DateTime.UtcNow.AddSeconds(10);
                 }
-                if(latest=="")live.Text="Lendo contadores do Windows…";
+                if(!loadedMetrics)live.Text="Lendo contadores do Windows…";
                 var sample=await Task.Run(meter.Read);
                 if(version!=generation || !page.IsVisible)return;
-                latest=sample.ToString();
+                loadedMetrics=true;
                 cpu.Text=sample.Cpu;gpu.Text=sample.Gpu;ram.Text=sample.Ram;
                 live.Text="";
-                if(active)comparison.Text="Antes   "+before+"\nApós ativar   "+sample;
             }
             catch(Exception ex){live.Text="Leitura indisponível · "+ex.Message;}
             finally{reading=false;nextRead=DateTime.UtcNow.AddSeconds(2);}
