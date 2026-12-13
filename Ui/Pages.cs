@@ -139,6 +139,7 @@ public partial class MainWindow
     void SourcesPage()
     {
         var p=Page("Fontes","Alimentar o catálogo","A importação só indexa pacotes. Consultas externas são manuais. A busca no Microsoft Update Catalog envia o Hardware ID escolhido.");
+        AddVendorPanel(p);
         var bar=Bar(p);
         ButtonFor(bar,"Importar pasta INF",async ()=>{
             var f=new OpenFolderDialog{Title="Escolha uma pasta contendo apenas o pacote"};

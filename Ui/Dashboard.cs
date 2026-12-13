@@ -40,7 +40,7 @@ public partial class MainWindow
     void GoDevices(object sender,RoutedEventArgs e){Search.Clear();Filter.SelectedIndex=0;Pages.SelectedItem=DevicesTab;}
     void GoUpdates(object sender,RoutedEventArgs e)=>Pages.SelectedItem=updatesTab;
     void GoSources(object sender,RoutedEventArgs e)=>Navigate("Fontes");
-    void StopSearch(object sender,RoutedEventArgs e){if(catalogWait!=null)catalogWait.Cancel();else waiting?.Cancel();}
+    void StopSearch(object sender,RoutedEventArgs e){vendorWait?.Cancel();if(catalogWait!=null)catalogWait.Cancel();else waiting?.Cancel();}
     void ResetScan(object sender,RoutedEventArgs e)
     {
         Dashboard.Visibility=Visibility.Collapsed;
@@ -62,7 +62,7 @@ public partial class MainWindow
         if(scanning || running || busy || waiting!=null){ScanHint.Text="Aguarde a operação atual e tente novamente.";return;}
         scanning=true;
         bool online=Online.IsChecked==true;
-        ScanButton.IsEnabled=Online.IsEnabled=WebCatalog.IsEnabled=false;
+        ScanButton.IsEnabled=Online.IsEnabled=WebCatalog.IsEnabled=VendorOnline.IsEnabled=false;
         ScanLabel.Text="•••";
         Welcome.Text="Verificando seu computador";
         ScanHint.Text="Lendo dispositivos e versões instaladas…";
@@ -94,6 +94,10 @@ public partial class MainWindow
                 if(matches.Length==0)notes.Add("Nenhum INF indexado localmente. Use Fontes ou importe um pacote encontrado para comparar.");
             }
             catch(Exception ex){partial=true;notes.Add("Catálogo indisponível. "+ex.Message);}
+            using var vendorStop=CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+            bool vendorOnline=VendorOnline.IsChecked==true;
+            vendorWait=vendorStop;
+            var vendorTask=Task.Run(()=>VendorCatalog.Search(VendorCatalog.Plan(devices,scan.Host),scan.Host,vendorOnline,vendorStop.Token));
             ScanHint.Text=online?"Consultando o Windows Update online…":"Consultando o cache local do Windows Update…";
             StopWaiting.Visibility=Visibility.Visible;
             StopWaiting.Content="Parar de esperar pelo Windows Update";
@@ -103,11 +107,22 @@ public partial class MainWindow
             var windows=fresh?UpdateRow.Map(devices,offers??[]):Array.Empty<UpdateRow>();
             if(!await Discover(devices,WebCatalog.IsChecked==true,notes))partial=true;
             if(stop.IsCancellationRequested)return;
+            ScanHint.Text="Organizando catálogos dos fabricantes…";
+            StopWaiting.Content="Parar busca nos fabricantes";
+            vendors=[];
+            try{
+                vendors=await vendorTask;
+                if(stop.IsCancellationRequested)return;
+                var failures=vendors.Where(v=>v.Failed).Select(v=>v.Source.Vendor).Distinct().ToArray();
+                if(failures.Length>0){partial=true;notes.Add("Consulta incompleta em "+string.Join(", ",failures)+". Veja Fabricantes.");}
+                if(vendors.Length>0)notes.Add($"Fabricantes · {vendors.Length} fontes, {vendors.Sum(v=>v.Rows.Length)} versões para revisão. Portais e versões comerciais não contam como atualizações verificadas.");
+            }
+            catch(Exception ex){partial=true;notes.Add("Fabricantes · "+ex.Message);}
             ShowDashboard(devices,local,windows,notes,partial,online);
         }
         catch(Exception ex){Welcome.Text="Verificação interrompida";ScanHint.Text=ex.Message;}
         finally{
-            scanning=false;ScanLabel.Text="SCAN";ScanButton.IsEnabled=Online.IsEnabled=WebCatalog.IsEnabled=true;
+            vendorWait=null;scanning=false;ScanLabel.Text="SCAN";ScanButton.IsEnabled=Online.IsEnabled=WebCatalog.IsEnabled=VendorOnline.IsEnabled=true;
             StopWaiting.Visibility=Visibility.Collapsed;
         }
     }
@@ -123,7 +138,7 @@ public partial class MainWindow
         Coverage.Text=$"{DateTime.Now:dd/MM/yyyy HH:mm}   ·   Catálogo local e Windows Update {(online?"online":"em cache")}   ·   Nenhuma instalação automática";
         if(local.Length>candidates.Length)notes.Add($"Alternativas bloqueadas pelas regras locais · {local.Length-candidates.Length}.");
         if(count>0)notes.Add("Uma oferta pode aparecer em mais de uma fonte. No Windows Update, a versão vem do título e precisa ser confirmada no INF.");
-        if(!online && WebCatalog.IsChecked!=true)notes.Add("Para pesquisar na internet, escolha Novo scan e marque as fontes online.");
+        if(!online && WebCatalog.IsChecked!=true && VendorOnline.IsChecked!=true)notes.Add("Para pesquisar na internet, escolha Novo scan e marque as fontes online.");
         ScanNotes.Text=string.Join("\n",notes);
         choices.ItemsSource=local;choices.SelectedIndex=local.Length>0?0:-1;
         foreach(var item in candidates){
@@ -151,8 +166,13 @@ public partial class MainWindow
                 $"Catálogo Microsoft   ·   {group.Count()} pacote(s) para conferir\nInstalada {first.Installed}   ·   {first.Hardware[0]}\nA pesquisa por ID ainda não confirma a compatibilidade.",
                 "Ver pacotes",()=>ShowBatch(first.Instance));
         }
+        foreach(var v in vendors)
+            AddFinding(4,null,v.Source.Vendor+" · "+v.Source.Product,
+                v.Status+"\n"+(v.Rows.Length==0?"Suporte oficial · consulta assistida":$"{v.Rows.Length} versões para revisar · "+string.Join(", ",v.Rows.Select(r=>r.Component+" "+r.Version))),
+                "Ver fonte",()=>ShowVendor(v));
         foreach(var d in problems)AddFinding(3,d.InstanceId,d.Name,DeviceAdvice.Describe(d),"Ver dispositivo",()=>SelectDevice(d));
         int newerDevices=findings.Where(x=>x.Group==1).Select(x=>x.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        if(!partial && count==0 && vendors.Any(v=>v.Rows.Length>0))ResultTitle.Text="Confira as referências dos fabricantes";
         if(!partial && newerDevices>0)ResultTitle.Text=newerDevices==1?"1 dispositivo com versão mais recente para conferir":$"{newerDevices} dispositivos com versões mais recentes para conferir";
         FindingFilter.SelectedIndex=0;
         FindingSearch.Clear();
@@ -173,7 +193,7 @@ public partial class MainWindow
     {
         Findings.Children.Clear();
         string query=FindingSearch.Text.Trim();
-        string[] headings=["","Versões mais recentes para conferir","Ofertas que precisam de revisão","Problemas do Windows"];
+        string[] headings=["","Versões mais recentes para conferir","Ofertas que precisam de revisão","Problemas do Windows","Fabricantes e suporte oficial"];
         foreach(var group in findings.Where(x=>(FindingFilter.SelectedIndex==0 || x.Group==FindingFilter.SelectedIndex) &&
             $"{x.Title} {x.Description} {x.Id}".Contains(query,StringComparison.OrdinalIgnoreCase))
             .GroupBy(x=>x.Group).OrderBy(g=>g.Key))

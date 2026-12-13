@@ -46,7 +46,8 @@
    <StackPanel Grid.Row="2" Margin="24,0,24,32">
     <CheckBox x:Name="Online" Content="Consultar o Windows Update online nesta varredura" HorizontalAlignment="Center"/>
     <CheckBox x:Name="WebCatalog" HorizontalAlignment="Center" Margin="0,5,0,0" Content="Pesquisar também no Catálogo Microsoft por dispositivo"/>
-    <TextBlock Text="O catálogo online recebe o primeiro ID de hardware de cada dispositivo. Sem marcar as opções, a busca é local." TextAlignment="Center" TextWrapping="Wrap" Foreground="#C2BEC8" FontSize="13" Margin="0,8,0,0"/>
+    <CheckBox x:Name="VendorOnline" HorizontalAlignment="Center" Margin="0,5,0,0" Content="Consultar fabricantes online (Acer, AMD e NVIDIA)"/>
+    <TextBlock Text="A Microsoft recebe IDs de hardware. Fabricantes recebem consultas por modelo ou produto e sistema. Sem seleção, a busca é local." TextAlignment="Center" TextWrapping="Wrap" Foreground="#C2BEC8" FontSize="13" Margin="0,8,0,0"/>
     <TextBlock Text="O SCAN não baixa pacotes nem instala drivers." TextAlignment="Center" Foreground="#ABA7B1" FontSize="13" Margin="0,4,0,0"/>
     <Button x:Name="StopWaiting" Visibility="Collapsed" Content="Parar de esperar pelo Windows Update" Click="StopSearch" Margin="0,10,0,0"/>
    </StackPanel>
@@ -77,6 +78,7 @@
       <ComboBoxItem>Versões mais recentes</ComboBoxItem>
       <ComboBoxItem>Para revisar</ComboBoxItem>
       <ComboBoxItem>Problemas do Windows</ComboBoxItem>
+      <ComboBoxItem>Fabricantes</ComboBoxItem>
      </ComboBox>
      <Label Content="_Buscar" Target="{Binding ElementName=FindingSearch}" VerticalAlignment="Center"/>
      <TextBox x:Name="FindingSearch" Padding="8,5" AutomationProperties.Name="Buscar dispositivo, versão ou fornecedor" TextChanged="FilterFindings"/>

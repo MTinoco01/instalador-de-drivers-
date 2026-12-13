@@ -73,30 +73,58 @@ public partial class MainWindow
         var label=Add(panel,new TextBlock());
         var slider=Add(panel,new Slider{Minimum=0,Maximum=100,TickFrequency=1,IsSnapToTickEnabled=true});
         var mute=Add(panel,new CheckBox{Content="Silenciar saída padrão"});
-        slider.ValueChanged+=(_,_)=>label.Text=$"Volume da saída padrão · {slider.Value:F0}%";
+        var delay=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(300)};
+        bool syncing=false;
         void RefreshVolume()
         {
+            delay.Stop();
             var volume=DefaultVolume();
             volume.GetMasterVolumeLevelScalar(out float level);
             volume.GetMute(out bool silent);
-            slider.Value=Math.Round(level*100);
-            label.Text=$"Volume da saída padrão · {slider.Value:F0}%";
-            mute.IsChecked=silent;
+            slider.IsEnabled=mute.IsEnabled=true;
+            syncing=true;
+            try
+            {
+                slider.Value=Math.Round(level*100);
+                label.Text=$"Volume da saída padrão · {slider.Value:F0}%";
+                mute.IsChecked=silent;
+            }
+            finally{syncing=false;}
         }
+        void Change(Action<IVolume> apply)
+        {
+            try{apply(DefaultVolume());}
+            catch(Exception ex)
+            {
+                output.Text="Falha ao ajustar o áudio. "+ex.Message;
+                try{RefreshVolume();}catch(COMException){slider.IsEnabled=mute.IsEnabled=false;}
+            }
+        }
+        void Commit()
+        {
+            if(!delay.IsEnabled)return;
+            delay.Stop();
+            Change(volume=>volume.SetMasterVolumeLevelScalar((float)(slider.Value/100),IntPtr.Zero));
+        }
+        slider.ValueChanged+=(_,_)=>{
+            if(syncing)return;
+            label.Text=$"Volume da saída padrão · {slider.Value:F0}%";
+            delay.Stop();
+            delay.Start();
+        };
+        delay.Tick+=(_,_)=>Commit();
+        slider.AddHandler(System.Windows.Input.Mouse.MouseUpEvent,
+            new System.Windows.Input.MouseButtonEventHandler((_,_)=>Commit()),true);
+        slider.Unloaded+=(_,_)=>delay.Stop();
+        mute.Click+=(_,_)=>Change(volume=>volume.SetMute(mute.IsChecked==true,IntPtr.Zero));
         var bar=Bar(panel);
-        Local(bar,"Aplicar áudio",()=>{
-            var volume=DefaultVolume();
-            volume.SetMasterVolumeLevelScalar((float)(slider.Value/100),IntPtr.Zero);
-            volume.SetMute(mute.IsChecked==true,IntPtr.Zero);
-            RefreshVolume();
-            return "Áudio atualizado.";
-        });
         Local(bar,"Atualizar",()=>{RefreshVolume();return "Volume atual carregado.";});
         RefreshVolume();
     }
     void NetworkPanel(Panel panel)
     {
         var adapters=Add(panel,new ComboBox{DisplayMemberPath="Name"});
+        var more=Add(panel,new CheckBox{Content="Mostrar também adaptadores locais e virtuais sem gateway"});
         var info=Add(panel,new TextBlock{TextWrapping=TextWrapping.Wrap});
         var result=Add(panel,new TextBlock{TextWrapping=TextWrapping.Wrap});
         static System.Net.IPAddress? Gateway(NetworkInterface nic)=>nic.GetIPProperties().GatewayAddresses
@@ -110,13 +138,19 @@ public partial class MainWindow
         };
         void Reload()
         {
+            var previous=(adapters.SelectedItem as NetworkInterface)?.Id;
             var list=NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.NetworkInterfaceType!=NetworkInterfaceType.Loopback &&
-                n.OperationalStatus==OperationalStatus.Up).OrderByDescending(n=>Gateway(n)!=null).ToArray();
+                n.OperationalStatus==OperationalStatus.Up && (more.IsChecked==true ||
+                n.GetIPProperties().GatewayAddresses.Any(g=>!g.Address.Equals(System.Net.IPAddress.Any) &&
+                    !g.Address.Equals(System.Net.IPAddress.IPv6Any)))).OrderByDescending(n=>Gateway(n)!=null).ToArray();
             adapters.ItemsSource=list;
-            if(list.Length>0)adapters.SelectedIndex=0;
-            else info.Text="Nenhuma conexão ativa.";
+            if(list.Length>0)adapters.SelectedItem=list.FirstOrDefault(n=>n.Id==previous)??list[0];
+            else info.Text=more.IsChecked==true?"Nenhuma conexão ativa.":"Nenhuma conexão com gateway. Marque a opção acima para ver os demais adaptadores.";
         }
         var bar=Bar(panel);
+        more.Click+=(_,_)=>{
+            try{Reload();}catch(NetworkInformationException ex){output.Text=ex.Message;}
+        };
         Local(bar,"Atualizar",()=>{Reload();return "Conexões atualizadas.";});
         ButtonFor(bar,"Testar gateway",async ()=>{
             var nic=Pick<NetworkInterface>(adapters);

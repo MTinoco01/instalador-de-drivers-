@@ -23,6 +23,16 @@ No **Início**, as duas opções são independentes e começam desmarcadas.
 Em **Ver pacotes**, escolha uma alternativa e use **Baixar CAB e indexar**. Para uma oferta do Windows Update, use **Ver oferta** e **Baixar e indexar**. Após confirmação, o aplicativo importa o pacote e abre a comparação dos alvos encontrados para aquele dispositivo. Confira os motivos em **Resultados** e repita o SCAN para atualizar o resumo.
 
 Uma ocorrência no site é uma pista. A comparação local usa o INF, os identificadores, a arquitetura, a versão do Windows, as restrições OEM e as revogações disponíveis. Um candidato ainda precisa das verificações de assinatura e backup antes da instalação. O programa não espelha todo o catálogo nem consulta agregadores comerciais. O formato do site pode mudar.
+### Consulta multifonte
+
+No SCAN, marque **Consultar fabricantes online** para buscar metadados em paralelo com a consulta ao Windows Update. Em **Fontes → Fabricantes**, a consulta pode ser executada separadamente. A detecção usa os IDs do inventário, o fabricante e modelo do computador e o modelo da CPU. A consulta externa usa páginas de produto ou códigos de modelo e sistema, sem enviar número de série ou identificador da instância.
+
+- Acer Nitro AN515-43 e AMD Ryzen 7 3750H usam as páginas específicas desses modelos. NVIDIA GeForce usa a relação de produtos e exige um identificador único para o nome da GPU. Outros modelos e marcas podem apresentar somente um atalho de suporte.
+- O cache local em Fabricantes vale 24 horas. Uma falha mantém os dados anteriores com a data da consulta. Referências offline são exemplos reais de versões publicadas, sem garantia de serem as mais recentes. A lista da Acer pode incluir componentes de outras configurações do mesmo modelo.
+- O filtro Fabricantes separa essas referências das ofertas verificadas pelo INF. Versões comerciais de software e versões de drivers no Windows podem usar numerações diferentes.
+- Para ZIPs identificados no domínio oficial de downloads da Acer, a opção de baixar e comparar usa o extrator isolado e o catálogo local. Nenhum instalador de fabricante é executado. Para AMD e NVIDIA, confira os dados no portal oficial. O SCAN nunca instala drivers.
+- Origem das referências de 13/12/2026 — [Acer](https://www.acer.com/us-en/support/product-support/Nitro%20AN515-43/), [AMD](https://www.amd.com/pt/support/downloads/drivers.html/processors/ryzen/ryzen-3000-series/amd-ryzen-7-3750h.html) e [NVIDIA](https://www.nvidia.com/download/driverResults.aspx/282413/en-us/1000/).
+
 
 ## Qual arquivo abrir
 
