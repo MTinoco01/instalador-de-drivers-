@@ -140,21 +140,14 @@ public static class GameBoost
     {
         var changes=background.Distinct().Select(a=>new Undo(a,ProcessPriorityClass.Normal,ProcessPriorityClass.BelowNormal)).ToList();
         if(game!=null)changes.Add(new(game,ProcessPriorityClass.Normal,ProcessPriorityClass.AboveNormal));
-        if(changes.Count==0 || changes.Select(c=>c.App.Pid).Distinct().Count()!=changes.Count)
+        if((!power && changes.Count==0) || changes.Select(c=>c.App.Pid).Distinct().Count()!=changes.Count)
             throw new InvalidOperationException("Selecione aplicativos diferentes do jogo.");
         var available=Apps().ToHashSet();
         if(Pending || changes.Any(c=>!available.Contains(c.App)))throw new InvalidOperationException("Atualize a lista ou restaure a sessão anterior.");
         Guid? original=power?Plan():null;
         if(original==Performance)original=null;
         Directory.CreateDirectory(Storage.UserRoot);
-        var temp=FileName+"."+Guid.NewGuid()+".tmp";
-        try
-        {
-            using(var f=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-            {JsonSerializer.Serialize(f,new Session(changes.ToArray(),original));f.Flush(true);}
-            File.Move(temp,FileName);
-        }
-        finally{File.Delete(temp);}
+        Save(new Session(changes.ToArray(),original),false);
         try
         {
             foreach(var c in changes)
@@ -166,6 +159,27 @@ public static class GameBoost
             if(original!=null)SetPlan(Performance);
         }
         catch {End();throw;}
+    }
+    static void Save(Session session,bool replace)
+    {
+        var temp=FileName+"."+Guid.NewGuid()+".tmp";
+        try
+        {
+            using(var f=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {JsonSerializer.Serialize(f,session);f.Flush(true);}
+            File.Move(temp,FileName,replace);
+        }
+        finally{File.Delete(temp);}
+    }
+    public static void AttachGame(GameApp game)
+    {
+        var session=JsonSerializer.Deserialize<Session>(File.ReadAllBytes(FileName))??throw new InvalidDataException();
+        if(session.Changes.Any(c=>c.App.Pid==game.Pid || c.Applied!=ProcessPriorityClass.BelowNormal) || !Apps().Contains(game))
+            throw new InvalidOperationException("Atualize a seleção do jogo.");
+        using var p=Process.GetProcessById(game.Pid);
+        if(!Same(p,game)||p.PriorityClass!=ProcessPriorityClass.Normal)throw new InvalidOperationException("Processo alterado.");
+        Save(session with {Changes=[..session.Changes,new Undo(game,ProcessPriorityClass.Normal,ProcessPriorityClass.AboveNormal)]},true);
+        p.PriorityClass=ProcessPriorityClass.AboveNormal;
     }
     public static void End()
     {

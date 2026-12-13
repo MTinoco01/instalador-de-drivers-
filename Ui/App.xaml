@@ -32,11 +32,8 @@
   <Style x:Key="Nav" TargetType="TabItem">
    <Setter Property="Foreground" Value="#F4F2F3"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
-    <Border x:Name="item" TextElement.Foreground="#C6C4CA" Background="Transparent" CornerRadius="8" Margin="10,2" Padding="14,12" Cursor="Hand">
-     <StackPanel Orientation="Horizontal">
-      <TextBlock x:Name="glyph" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="34" VerticalAlignment="Center" Text="{TemplateBinding Tag}"/>
-      <TextBlock Text="{TemplateBinding Header}" VerticalAlignment="Center" FontSize="14"/>
-     </StackPanel>
+    <Border x:Name="item" TextElement.Foreground="#C6C4CA" Background="Transparent" CornerRadius="8" Width="44" Height="40" Margin="0,1" HorizontalAlignment="Center" Cursor="Hand">
+     <TextBlock x:Name="glyph" FontFamily="Segoe MDL2 Assets" FontSize="21" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{TemplateBinding Tag}"/>
     </Border>
     <ControlTemplate.Triggers>
      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="item" Property="Background" Value="#232328"/></Trigger>
@@ -47,15 +44,10 @@
   </Style>
   <ControlTemplate x:Key="Shell" TargetType="TabControl">
    <Grid Background="#0B0B0E">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="198"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <Border Background="#101013" BorderBrush="#26262B" BorderThickness="0,0,1,0">
      <DockPanel>
-      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="21,27,0,32">
-       <Border CornerRadius="10" Background="#901C2A" Width="37" Height="37"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="23" HorizontalAlignment="Center" VerticalAlignment="Center" Text="&#xE945;"/></Border>
-       <StackPanel Margin="11,0,0,0"><TextBlock Text="Driver Local" FontWeight="SemiBold" FontSize="18"/><TextBlock Text="GERENCIADOR" FontSize="10" Foreground="#B4AEB6"/></StackPanel>
-      </StackPanel>
-      <TextBlock DockPanel.Dock="Bottom" Margin="24,20" Foreground="#A6A4AF" FontSize="12" Text="Windows  ·  Uso pessoal"/>
-      <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/></ScrollViewer>
+      <ScrollViewer Margin="0,8" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/></ScrollViewer>
      </DockPanel>
     </Border>
     <ContentPresenter Grid.Column="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" TextElement.Foreground="#F4F2F3"/>

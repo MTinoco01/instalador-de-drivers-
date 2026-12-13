@@ -34,7 +34,7 @@ public partial class MainWindow : Window
     }
     void Stop(object? sender,EventArgs e)
     {
-        timer.Stop(); try { GameBoost.End(); } catch { MessageBox.Show("Restaure o Game Boost na próxima abertura."); }
+        timer.Stop(); try { if(ownsBoost)GameBoost.End(); } catch { MessageBox.Show("Restaure o Game Boost na próxima abertura."); }
         stop.Cancel();
         selectedWatch?.Dispose();
         // A leitura de revisão também usa SafeHandle. O scan encerra ao observar cancelamento.

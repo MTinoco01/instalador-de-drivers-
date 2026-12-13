@@ -39,7 +39,11 @@ sealed class BoostMeter
         }
         catch {unavailable=true;return null;}
     }
-    public string Read()
+    public record Sample(string Cpu,string Gpu,string Ram)
+    {
+        public override string ToString()=>$"CPU   {Cpu}       GPU   {Gpu}       RAM   {Ram}";
+    }
+    public Sample Read()
     {
         string cpu="—",ram="—";
         if(GetSystemTimes(out var idle,out var kernel,out var user))
@@ -53,7 +57,7 @@ sealed class BoostMeter
         mem[0]=64;
         if(GlobalMemoryStatusEx(mem))ram=$"{(mem[1]-mem[2])/1073741824d:F1} GiB";
         string gpu=Gpu() is double value?$"{value:F0}%":"—";
-        return $"CPU   {cpu}       GPU   {gpu}       RAM   {ram}";
+        return new(cpu,gpu,ram);
     }
 }
 
@@ -82,46 +86,96 @@ public partial class MainWindow
         return new BoostCandidate(app,ram,game);
     }).ToArray();
 
+    bool ownsBoost;
     void BuildBoost()
     {
-        var page=Page("Game Boost","Game Boost","Ajuste a prioridade da CPU durante a partida. Nenhum aplicativo será fechado.");
-        StackPanel Card()
+        var page=Page("Game Boost","Game Booster","Priorize o jogo e escolha quais aplicativos podem usar menos CPU.");
+        var accent=new SolidColorBrush(Color.FromRgb(255,134,148));
+        var muted=new SolidColorBrush(Color.FromRgb(190,186,199));
+        var hero=Add(page,new Border{CornerRadius=new CornerRadius(16),Padding=new Thickness(22,18,22,18),
+            Background=new LinearGradientBrush(Color.FromRgb(72,18,34),Color.FromRgb(26,22,32),0)});
+        var head=new DockPanel();hero.Child=head;
+        var emblem=new Border{Width=72,Height=72,Background=new SolidColorBrush(Color.FromRgb(113,28,48)),
+            CornerRadius=new CornerRadius(36),Margin=new Thickness(0,0,20,0),BorderBrush=accent,BorderThickness=new Thickness(1),
+            Child=new TextBlock{Text="\uE7FC",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=36,
+                HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
+        head.Children.Add(emblem);
+        var actions=new WrapPanel{VerticalAlignment=VerticalAlignment.Center};
+        DockPanel.SetDock(actions,Dock.Right);head.Children.Add(actions);
+        var heading=new StackPanel{VerticalAlignment=VerticalAlignment.Center};head.Children.Add(heading);
+        heading.Children.Add(new TextBlock{Text="SESSÃO DE JOGO",Foreground=accent,FontWeight=FontWeights.Bold,FontSize=12});
+        var state=Add(heading,new TextBlock{FontSize=21,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap});
+        var hint=new TextBlock{Foreground=Brushes.LightGray,TextWrapping=TextWrapping.Wrap};
+        heading.Children.Add(hint);
+        var meters=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Columns=3};
+        page.Children.Add(meters);
+        StackPanel Card(Panel parent)
         {
             var content=new StackPanel();
-            Add(page,new Border{Style=(Style)FindResource("Tile"),Child=content});
+            Add(parent,new Border{Style=(Style)FindResource("Tile"),Child=content});
             return content;
         }
-        var monitor=Card();
-        var state=Add(monitor,new TextBlock{FontSize=18,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap});
-        var live=Add(monitor,new TextBlock{FontSize=17,TextWrapping=TextWrapping.Wrap});
-        var comparison=Add(monitor,new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightGray});
-        LabelLine(monitor,"Uso do PC • GPU indica o motor mais ocupado. Traço indica leitura indisponível. As amostras não medem FPS.");
-        var actions=Bar(monitor);
-        var settings=Card();
-        LabelLine(settings,"Perfil da sessão");
-        var profile=Add(settings,new ComboBox{ItemsSource=new[]{"Leve · reduzir apenas os aplicativos marcados","Equilibrado · priorizar jogo e reduzir os marcados","Agressivo · equilibrado com alto desempenho"},SelectedIndex=1});
-        var energy=Add(settings,new CheckBox{Content="Usar plano Alto desempenho (maior consumo de energia)"});
+        TextBlock Metric(string title,string glyph,string hint)
+        {
+            var card=Card(meters);
+            card.ToolTip=hint;
+            var row=new DockPanel();
+            card.Children.Add(row);
+            row.Children.Add(new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),Text=glyph,
+                FontSize=22,Foreground=accent,Margin=new Thickness(0,0,10,0),VerticalAlignment=VerticalAlignment.Center});
+            row.Children.Add(new TextBlock{Text=title,VerticalAlignment=VerticalAlignment.Center,Foreground=muted,FontWeight=FontWeights.SemiBold});
+            var value=new TextBlock{FontSize=23,FontWeight=FontWeights.SemiBold,Text="—",HorizontalAlignment=HorizontalAlignment.Right};
+            row.Children.Add(value);
+            return value;
+        }
+        var cpu=Metric("CPU","\uE950","Uso total do processador");
+        var gpu=Metric("GPU","\uE7F4","Uso do motor gráfico mais ocupado");
+        var ram=Metric("RAM","\uE964","Memória física em uso");
+        var live=new TextBlock{FontSize=12,Foreground=muted,TextWrapping=TextWrapping.Wrap};
+        page.Children.Add(live);
+        var comparison=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightGray};
+        page.Children.Add(comparison);
+        var columns=new Grid();
+        columns.ColumnDefinitions.Add(new ColumnDefinition());
+        columns.ColumnDefinitions.Add(new ColumnDefinition());
+        page.Children.Add(columns);
+        var settings=Card(columns);
+        Add(settings,new TextBlock{Text="Perfil de desempenho",FontSize=18,FontWeight=FontWeights.SemiBold});
+        var profile=Add(settings,new ComboBox{ItemsSource=new[]{"Leve · apenas segundo plano","Equilibrado · priorizar jogo","Desempenho · agressivo + alto consumo"},SelectedIndex=2});
         var auto=Add(settings,new CheckBox{Content="Restaurar ao fechar o jogo",IsChecked=true});
-        LabelLine(settings,"Jogo aberto • detecção por nome e pasta de instalação");
+        LabelLine(settings,"Jogo aberto");
         var target=Add(settings,new ComboBox());
-        var tools=Bar(settings);
-        var order=Add(tools,new CheckBox{Content="Ordenar por RAM",IsChecked=true,VerticalAlignment=VerticalAlignment.Center});
-        var background=Card();
-        var count=Add(background,new TextBlock{TextWrapping=TextWrapping.Wrap});
+        var background=Card(columns);
+        Grid.SetColumn(columns.Children[1],1);
+        var count=Add(background,new TextBlock{FontSize=18,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap});
+        var tools=Bar(background);
+        var toggle=Add(tools,new Button{Content="Marcar todos",Padding=new Thickness(12,8,12,8)});
+
         var list=new StackPanel();
         var scroll=new ScrollViewer{MaxHeight=200,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         scroll.Content=list;background.Children.Add(scroll);
-        LabelLine(background,"São listadas janelas com prioridade normal. A memória é medida ao atualizar a lista. Fechar o atualizador também restaura a sessão.");
+        LabelLine(background,"Os marcados cedem prioridade de CPU ao jogo. Eles continuam abertos e podem responder mais devagar.");
+        LabelLine(settings,"Desempenho ativa o plano Alto desempenho e aumenta o consumo de energia. Ao sair, os ajustes são restaurados.");
         var selected=new HashSet<GameApp>();
         BoostCandidate[] all=[];
         GameApp? Target()=>profile.SelectedIndex==0?null:(target.SelectedItem as BoostCandidate)?.App;
-        void Count()=>count.Text=$"Reduzir prioridade em segundo plano  ·  {selected.Count} marcado(s)";
+        void Count()
+        {
+            int total=all.Count(x=>x.App!=Target());
+            count.Text=$"Segundo plano  ·  {selected.Count} de {total}";
+            toggle.IsEnabled=total>0;
+            toggle.Content=total>0 && selected.Count==total?"Desmarcar todos":"Marcar todos";
+            hint.Text=profile.SelectedIndex==0
+                ?selected.Count==0?"Marque ao menos um aplicativo.":"Pronto para ativar."
+                :Target() is GameApp game?$"Jogo selecionado · {game.Name}":profile.SelectedIndex==2?"Pode ativar agora. Vou aguardar um jogo reconhecido.":"Abra e selecione um jogo.";
+        }
         void Render()
         {
             list.Children.Clear();
             if(Target() is GameApp game)selected.Remove(game);
             Count();
-            foreach(var c in all.Where(c=>c.App!=Target()).OrderByDescending(c=>order.IsChecked==true?c.Ram:null))
+            if(!all.Any(c=>c.App!=Target()))LabelLine(list,"Nenhuma outra janela com prioridade normal disponível.");
+            foreach(var c in all.Where(c=>c.App!=Target()).OrderByDescending(c=>c.Ram))
             {
                 var check=Add(list,new CheckBox{Content=c.ToString(),IsChecked=selected.Contains(c.App)});
                 check.Click+=(_,_)=>{if(check.IsChecked==true)selected.Add(c.App);else selected.Remove(c.App);Count();};
@@ -137,23 +191,33 @@ public partial class MainWindow
             Render();
         }
         profile.SelectionChanged+=(_,_)=>{
-            energy.IsChecked=profile.SelectedIndex==2;
+
             target.IsEnabled=auto.IsEnabled=profile.SelectedIndex!=0;
             Render();
         };
         target.SelectionChanged+=(_,_)=>Render();
-        order.Click+=(_,_)=>Render();
+        toggle.Click+=(_,_)=>{
+            var available=all.Where(x=>x.App!=Target()).Select(x=>x.App).ToArray();
+            if(selected.Count==available.Length)selected.Clear();
+            else selected.UnionWith(available);
+            Render();
+        };
         Local(tools,"Atualizar lista",()=>{Load(BoostCandidates());return $"{all.Length} janelas disponíveis.";});
-        Local(tools,"Desmarcar todos",()=>{selected.Clear();Render();return "Seleção limpa.";});
+        Render();
         var meter=new BoostMeter();
         string latest="",before="",session="";
         GameApp? watching=null;
-        bool active=false,first=true,reading=false;
+        bool active=false,first=true,reading=false,waitingGame=false,detecting=false;
+        var existing=new HashSet<GameApp>();
+        DateTime nextDetection=DateTime.MinValue;
         int generation=0;
         void Status()
         {
             bool pending=GameBoost.Pending;
+            Count();
+            hint.Visibility=pending?Visibility.Collapsed:Visibility.Visible;
             settings.IsEnabled=background.IsEnabled=!pending;
+            state.Foreground=active?Brushes.Aquamarine:Brushes.White;
             state.Text=pending?(active?session:"Restauração pendente"):"Desativado";
             actions.Children[0].Visibility=pending?Visibility.Collapsed:Visibility.Visible;
             actions.Children[1].Visibility=pending?Visibility.Visible:Visibility.Collapsed;
@@ -162,26 +226,29 @@ public partial class MainWindow
         {
             watching=null;
             GameBoost.End();
-            active=false;generation++;first=true;latest="";
+            ownsBoost=active=waitingGame=false;generation++;first=true;latest="";
             Status();
             return "Sessão encerrada. Configurações restauradas quando ainda estavam sob controle do Game Boost.";
         }
-        Local(actions,"Ativar Game Boost",()=>{
+        Local(actions,"Ativar Game Booster",()=>{
             var game=Target();
-            if(profile.SelectedIndex!=0 && game==null)return "Escolha o jogo aberto.";
-            if(game==null && selected.Count==0)return "Marque pelo menos um aplicativo em segundo plano.";
-            bool power=energy.IsChecked==true;
+            if(profile.SelectedIndex==1 && game==null)return "Escolha o jogo aberto.";
+            if(profile.SelectedIndex==0 && selected.Count==0)return "Marque pelo menos um aplicativo em segundo plano.";
+            bool power=profile.SelectedIndex==2;
             string summary=(game==null?"":$"Priorizar {game}\n")+
                 string.Join("\n",selected.Select(a=>"Reduzir prioridade de "+a))+
                 (power?"\nUsar Alto desempenho, se disponível.":"");
+            if(game==null && power)summary+="\nPriorizar o próximo jogo reconhecido.";
             if(!Ask(summary+"\n\nAplicar nesta sessão?"))return "Cancelado.";
             try
             {
                 GameBoost.Begin(game,selected,power);
                 generation++;
                 watching=auto.IsChecked==true?game:null;
-                active=true;
-                session=$"Ativo  ·  {game?.Name??"Leve"}  ·  {selected.Count} em segundo plano"+(power?"  ·  Alto desempenho":"");
+                ownsBoost=active=true;
+                waitingGame=game==null && power;
+                existing=all.Select(x=>x.App).ToHashSet();
+                session=$"Ativo  ·  {game?.Name??(waitingGame?"Aguardando jogo":"Leve")}  ·  {selected.Count} em segundo plano"+(power?"  ·  Alto desempenho":"");
                 before=latest==""?"Sem leitura":latest;
                 comparison.Text="Antes   "+before+"\nAguardando nova amostra…";
                 return session;
@@ -193,6 +260,36 @@ public partial class MainWindow
         Status();
         DateTime nextRead=DateTime.MinValue,nextList=DateTime.MinValue;
         timer.Tick+=async (_,_)=>{
+            if(active && !GameBoost.Pending)
+            {
+                ownsBoost=active=waitingGame=false;watching=null;generation++;first=true;Status();
+            }
+            if(waitingGame && !detecting && DateTime.UtcNow>=nextDetection)
+            {
+                detecting=true;
+                int request=generation;
+                try
+                {
+                    var games=await Task.Run(BoostCandidates);
+                    if(request!=generation || !waitingGame || stop.IsCancellationRequested)return;
+                    var found=games.FirstOrDefault(x=>x.Game && !existing.Contains(x.App));
+                    if(found!=null)
+                    {
+                        waitingGame=false;
+                        GameBoost.AttachGame(found.App);
+                        watching=auto.IsChecked==true?found.App:null;
+                        session=$"Ativo · {found.App.Name} · Alto desempenho";
+                        Status();
+                    }
+                }
+                catch(Exception ex)
+                {
+                    waitingGame=false;
+                    session="Alto desempenho · jogo sem prioridade extra";
+                    Status();output.Text=ex.Message+" Restaure a sessão e selecione o jogo manualmente.";
+                }
+                finally{detecting=false;nextDetection=DateTime.UtcNow.AddSeconds(3);}
+            }
             if(watching!=null)
             {
                 try{if(!GameBoost.Running(watching))output.Text=Restore();}
@@ -204,18 +301,19 @@ public partial class MainWindow
             int version=generation;
             try
             {
-                if(!GameBoost.Pending && !target.IsDropDownOpen && (first || DateTime.UtcNow>=nextList))
+                if(!busy && !GameBoost.Pending && !target.IsDropDownOpen && (first || DateTime.UtcNow>=nextList))
                 {
                     var items=await Task.Run(BoostCandidates);
-                    if(!GameBoost.Pending && !target.IsDropDownOpen && version==generation &&
+                    if(!busy && !GameBoost.Pending && !target.IsDropDownOpen && version==generation &&
                         (first || !items.Select(x=>x.App).SequenceEqual(all.Select(x=>x.App))))Load(items);
                     first=false;nextList=DateTime.UtcNow.AddSeconds(10);
                 }
                 if(latest=="")live.Text="Lendo contadores do Windows…";
                 var sample=await Task.Run(meter.Read);
                 if(version!=generation || !page.IsVisible)return;
-                latest=sample;
-                live.Text="Agora   "+sample;
+                latest=sample.ToString();
+                cpu.Text=sample.Cpu;gpu.Text=sample.Gpu;ram.Text=sample.Ram;
+                live.Text="";
                 if(active)comparison.Text="Antes   "+before+"\nApós ativar   "+sample;
             }
             catch(Exception ex){live.Text="Leitura indisponível · "+ex.Message;}

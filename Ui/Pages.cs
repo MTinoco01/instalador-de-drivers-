@@ -13,7 +13,7 @@ namespace Ui;
 public partial class MainWindow
 {
     readonly Preferences prefs=Preferences.Load();
-    readonly TextBox output=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Height=84,Padding=new Thickness(10)};
+    readonly TextBox output=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MinHeight=38,MaxHeight=84,Padding=new Thickness(8),Background=new SolidColorBrush(Color.FromRgb(23,23,27)),Foreground=Brushes.Gainsboro,BorderBrush=new SolidColorBrush(Color.FromRgb(44,44,50))};
     static bool NativeAvailable => File.Exists(Path.Combine(AppContext.BaseDirectory,"NativeBridge.dll"));
     bool busy;
     Device SelectedDevice()=>Rows.SelectedItem as Device??throw new InvalidOperationException("Selecione um dispositivo na primeira aba.");
@@ -64,6 +64,10 @@ public partial class MainWindow
         var layout=new DockPanel();
         Content=null;Content=layout;
         DockPanel.SetDock(output,Dock.Bottom);output.Margin=new Thickness(12,0,12,12);
+        var credit=new TextBlock{Text="© 2026  ·  Propriedade intelectual de MTinoco01",Foreground=Brushes.Silver,
+            FontSize=12,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,5,0,9)};
+        DockPanel.SetDock(credit,Dock.Bottom);
+        layout.Children.Add(credit);
         layout.Children.Add(output);layout.Children.Add(Pages);
         output.Text=GameBoost.Pending?"Há uma sessão de Game Boost para restaurar.":"Selecione um dispositivo e consulte as alternativas em Resultados.";
         if(!NativeAvailable) { Title="Atualizador local · Modo gerenciado"; output.Text+=" As ações que exigem a DLL nativa estão desativadas."; }
@@ -109,7 +113,8 @@ public partial class MainWindow
         var reason=Add(results,new TextBox{Padding=new Thickness(6)});
         var ignoreBar=Bar(results);
         var scope=Add(ignoreBar,new ComboBox{ItemsSource=new[]{"Pacote","Instância","Hardware"},SelectedIndex=0,Width=145});
-        var ignored=Page("Ignorados","Exclusões temporárias","Uma exclusão pode ser desfeita a qualquer momento.");
+        var ignored=new StackPanel();
+        Add(results,new Expander{Header="Gerenciar exclusões temporárias",Content=ignored});
         var rules=Add(ignored,new ListBox{Height=230,ItemsSource=prefs.Ignored.ToArray()});
         Local(ignoreBar,"Ignorar",()=>{
             var o=Pick<Option>(choices);string kind=(string)scope.SelectedItem;
@@ -222,20 +227,13 @@ public partial class MainWindow
             var s=current??throw new InvalidOperationException("Aguarde a varredura.");
             return $"Tela principal · {SystemParameters.PrimaryScreenWidth:N0} × {SystemParameters.PrimaryScreenHeight:N0} unidades lógicas\n"+await Task.Run(()=>Diagnostics.Report(s));
         });
-        ButtonFor(bar,"Verificar assinatura",async ()=>{
-            var f=new OpenFileDialog{Filter="Arquivos assináveis|*.exe;*.dll;*.cat;*.sys;*.msi"};
-            if(f.ShowDialog()!=true)return "Cancelado.";
-            string path=f.FileName;
-            return await Task.Run(()=>{using var locked=File.OpenRead(path);NativeTrust.FileSignature(path);
-                return "Assinatura incorporada aceita pelo Windows · SHA-256 "+Archives.Sha(path)+". A associação de membros ao CAT é verificada separadamente no instalador.";});
-        });
         foreach(var pair in new[]{("Som","sound"),("Rede","network-status"),("Tela","display")})
             Local(bar,pair.Item1,()=>{Process.Start(new ProcessStartInfo("ms-settings:"+pair.Item2){UseShellExecute=true});return "Configurações do Windows abertas.";});
         ButtonFor(bar,"Verificar DLLs de um jogo",async ()=>{
             var f=new OpenFileDialog{Filter="Aplicativos Windows|*.exe;*.dll"};
             return f.ShowDialog()==true?await Task.Run(()=>Diagnostics.Inspect(f.FileName)):"Cancelado.";
         });
-        string[] symbols=["\uE9D9","\uE73E","\uE767","\uE968","\uE7F4","\uE7FC"];
+        string[] symbols=["\uE9D9","\uE767","\uE968","\uE7F4","\uE7FC"];
         int index=0;
         foreach(var button in bar.Children.OfType<Button>())
         {
