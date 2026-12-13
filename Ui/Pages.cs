@@ -257,16 +257,62 @@ public partial class MainWindow
             HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
         body.Children.Add(dial);
         var state=Add(body,new TextBlock{FontSize=22,HorizontalAlignment=HorizontalAlignment.Center});
-        void UpdateBoost()=>state.Text=GameBoost.Pending?"Sessão ativa ou pendente de restauração":"Desativado";
+        state.TextWrapping=TextWrapping.Wrap;
+        GameApp? active=null;
+        void UpdateBoost()=>state.Text=!GameBoost.Pending?"Desativado":
+            active is null?"Restauração pendente":$"Ativo · {active.Name}";
         UpdateBoost();
-        LabelLine(body,"Priorizar o jogo pode ajudar quando outros aplicativos disputam a CPU. Ao fechar o atualizador, ele tenta restaurar a prioridade original.");
+        LabelLine(body,"A prioridade define quem recebe CPU quando há disputa. A RAM exibida é a medida no momento da listagem.");
         var mode=Add(body,new ComboBox{ItemsSource=new[]{"Priorizar jogo aberto","Reduzir prioridade de aplicativo em segundo plano"},SelectedIndex=0});
-        var apps=Add(body,new ComboBox{MinHeight=36});
+        var apps=Add(body,new ComboBox{MinHeight=36,DisplayMemberPath="Label",SelectedValuePath="App"});
+        var byRam=Add(body,new CheckBox{Content="Listar primeiro quem usa mais RAM",Margin=new Thickness(0,10,0,6)});
+        var autoEnd=Add(body,new CheckBox{Content="Encerrar sessão ao fechar o aplicativo selecionado",IsChecked=true,Margin=new Thickness(0,0,0,10)});
+        timer.Tick+=(_,_)=>{
+            if(active is null || autoEnd.IsChecked!=true)return;
+            try
+            {
+                try
+                {
+                    using var process=Process.GetProcessById(active.Pid);
+                    if(!process.HasExited && process.StartTime.ToUniversalTime().Ticks==active.Started)return;
+                }
+                catch(ArgumentException){}
+                GameBoost.End();
+                active=null;
+                UpdateBoost();
+            }
+            catch(Exception ex)
+            {
+                autoEnd.IsChecked=false;
+                output.Text="Verifique a sessão e restaure manualmente. "+ex.Message;
+            }
+        };
         var controls=Bar(body);
-        Local(controls,"Listar aplicativos",()=>{apps.ItemsSource=GameBoost.Apps();apps.IsDropDownOpen=true;return "Escolha o processo correspondente ao modo selecionado.";});
-        Local(controls,"Ativar Game Boost",()=>{var a=Pick<GameApp>(apps);bool game=mode.SelectedIndex==0;if(!Ask((game?"Priorizar o jogo ":"Reduzir a prioridade de ")+a+"?"))return "Cancelado.";GameBoost.Begin(a,game);UpdateBoost();return "Game Boost ativo para "+a;});
+        Local(controls,"Listar aplicativos",()=>{
+            var list=GameBoost.Apps().Select(app=>{
+                long? ram=null;
+                try
+                {
+                    using var process=Process.GetProcessById(app.Pid);
+                    if(process.StartTime.ToUniversalTime().Ticks==app.Started)ram=process.WorkingSet64/1048576;
+                }
+                catch(Exception e) when(e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception){}
+                return new {App=app,Ram=ram,Label=ram.HasValue?$"{app} · {ram} MiB":app.ToString()};
+            }).ToArray();
+            apps.ItemsSource=byRam.IsChecked==true?list.OrderByDescending(x=>x.Ram):list;
+            apps.IsDropDownOpen=list.Length>0;
+            return list.Length==0?"Nenhum aplicativo disponível.":"Escolha o processo correspondente ao modo selecionado.";
+        });
+        Local(controls,"Ativar Game Boost",()=>{
+            var a=apps.SelectedValue as GameApp??throw new InvalidOperationException("Selecione um aplicativo.");
+            bool game=mode.SelectedIndex==0;
+            if(!Ask((game?"Priorizar o jogo ":"Reduzir a prioridade de ")+a+"?"))return "Cancelado.";
+            try { GameBoost.Begin(a,game);active=a; }
+            finally { UpdateBoost(); }
+            return "Game Boost ativo para "+a;
+        });
         ((Button)controls.Children[1]).Style=(Style)FindResource("Primary");
-        Local(controls,"Restaurar prioridade",()=>{GameBoost.End();UpdateBoost();return "Sessão encerrada.";});
+        Local(controls,"Restaurar prioridade",()=>{GameBoost.End();active=null;UpdateBoost();return "Sessão encerrada.";});
     }
     void SettingsPage()
     {
