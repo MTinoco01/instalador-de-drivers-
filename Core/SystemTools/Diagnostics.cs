@@ -111,29 +111,87 @@ public static class GameBoost
     }
     static bool Same(Process p,GameApp app)=>p.SessionId==Process.GetCurrentProcess().SessionId &&
         p.StartTime.ToUniversalTime().Ticks==app.Started && p.ProcessName==app.Name;
-    public static void Begin(GameApp app,bool prioritizeGame=false)
+    record Session(Undo[] Changes, Guid? OriginalPlan);
+    static readonly Guid Performance=new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
+    [System.Runtime.InteropServices.DllImport("powrprof.dll")]
+    static extern int PowerGetActiveScheme(IntPtr root,out IntPtr ptr);
+    [System.Runtime.InteropServices.DllImport("powrprof.dll")]
+    static extern int PowerSetActiveScheme(IntPtr root,ref Guid plan);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern IntPtr LocalFree(IntPtr ptr);
+    static Guid Plan()
     {
-        if(Pending || !Apps().Contains(app)) throw new InvalidOperationException("Atualize a lista ou restaure a sessão anterior.");
-        using var p=Process.GetProcessById(app.Pid);
-        if(!Same(p,app) || p.PriorityClass!=ProcessPriorityClass.Normal) throw new InvalidOperationException("Processo alterado.");
+        int code=PowerGetActiveScheme(IntPtr.Zero,out var ptr);
+        if(code!=0)throw new System.ComponentModel.Win32Exception(code);
+        try{return System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(ptr);}
+        finally{LocalFree(ptr);}
+    }
+    static void SetPlan(Guid plan)
+    {
+        int code=PowerSetActiveScheme(IntPtr.Zero,ref plan);
+        if(code!=0 || Plan()!=plan)throw new InvalidOperationException("Plano indisponível. Tente sem alterar a energia.");
+    }
+    public static bool Running(GameApp app)
+    {
+        try {using var p=Process.GetProcessById(app.Pid);return !p.HasExited && Same(p,app);}
+        catch(Exception e) when(e is ArgumentException or InvalidOperationException){return false;}
+    }
+    public static void Begin(GameApp? game,IEnumerable<GameApp> background,bool power)
+    {
+        var changes=background.Distinct().Select(a=>new Undo(a,ProcessPriorityClass.Normal,ProcessPriorityClass.BelowNormal)).ToList();
+        if(game!=null)changes.Add(new(game,ProcessPriorityClass.Normal,ProcessPriorityClass.AboveNormal));
+        if(changes.Count==0 || changes.Select(c=>c.App.Pid).Distinct().Count()!=changes.Count)
+            throw new InvalidOperationException("Selecione aplicativos diferentes do jogo.");
+        var available=Apps().ToHashSet();
+        if(Pending || changes.Any(c=>!available.Contains(c.App)))throw new InvalidOperationException("Atualize a lista ou restaure a sessão anterior.");
+        Guid? original=power?Plan():null;
+        if(original==Performance)original=null;
         Directory.CreateDirectory(Storage.UserRoot);
-        var applied=prioritizeGame?ProcessPriorityClass.AboveNormal:ProcessPriorityClass.BelowNormal;
-        using(var f=new FileStream(FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-        {JsonSerializer.Serialize(f,new Undo(app,p.PriorityClass,applied));f.Flush(true);}
-        p.PriorityClass=applied;
+        var temp=FileName+"."+Guid.NewGuid()+".tmp";
+        try
+        {
+            using(var f=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {JsonSerializer.Serialize(f,new Session(changes.ToArray(),original));f.Flush(true);}
+            File.Move(temp,FileName);
+        }
+        finally{File.Delete(temp);}
+        try
+        {
+            foreach(var c in changes)
+            {
+                using var p=Process.GetProcessById(c.App.Pid);
+                if(!Same(p,c.App)||p.PriorityClass!=c.Before)throw new InvalidOperationException("Processo alterado.");
+                p.PriorityClass=c.Applied!.Value;
+            }
+            if(original!=null)SetPlan(Performance);
+        }
+        catch {End();throw;}
     }
     public static void End()
     {
-        if(!Pending) return;
-        var undo=JsonSerializer.Deserialize<Undo>(File.ReadAllBytes(FileName))??throw new InvalidDataException();
-        var applied=undo.Applied??ProcessPriorityClass.BelowNormal;
-        if(applied is not (ProcessPriorityClass.AboveNormal or ProcessPriorityClass.BelowNormal) || undo.Before!=ProcessPriorityClass.Normal) throw new InvalidDataException();
-        try
+        if(!Pending)return;
+        using var doc=JsonDocument.Parse(File.ReadAllBytes(FileName));
+        var root=doc.RootElement;
+        Session session=root.TryGetProperty("Changes",out _)
+            ?root.Deserialize<Session>()??throw new InvalidDataException()
+            :new([root.Deserialize<Undo>()??throw new InvalidDataException()],null);
+        var errors=new List<Exception>();
+        foreach(var c in session.Changes)
         {
-            using var p=Process.GetProcessById(undo.App.Pid);
-            if(Same(p,undo.App) && p.PriorityClass==applied) p.PriorityClass=undo.Before;
+            var applied=c.Applied??ProcessPriorityClass.BelowNormal;
+            if(applied is not (ProcessPriorityClass.AboveNormal or ProcessPriorityClass.BelowNormal)||c.Before!=ProcessPriorityClass.Normal)
+                throw new InvalidDataException();
+            try
+            {
+                using var p=Process.GetProcessById(c.App.Pid);
+                if(Same(p,c.App)&&p.PriorityClass==applied)p.PriorityClass=c.Before;
+            }
+            catch(ArgumentException){}
+            catch(Exception e){errors.Add(e);}
         }
-        catch(ArgumentException){} // PID já encerrado.
+        try{if(session.OriginalPlan is Guid plan && Plan()==Performance)SetPlan(plan);}
+        catch(Exception e){errors.Add(e);}
+        if(errors.Count>0)throw new AggregateException("Restauração incompleta. Tente novamente.",errors);
         File.Delete(FileName);
     }
 }
