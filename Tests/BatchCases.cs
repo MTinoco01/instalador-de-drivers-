@@ -42,6 +42,27 @@ static class BatchCases
         calls=0;
         await BatchCatalog.Run(plan.Where(q=>!pages.ContainsKey(q.Hardware)).ToArray(),Save,Search,TimeSpan.Zero,default);
         Check(calls==3 && pages.Count==4,"retomada sem repetir sucesso");
+        var folder=Directory.CreateTempSubdirectory("catalog-cache-").FullName;
+        try{
+            var now=DateTimeOffset.UtcNow;
+            var page=new CatalogPage("A",now,[new(guid,"pacote simulado")],null);
+            Check(DiscoveryCache.Save(folder,page,now),"salvar consulta");
+            var cached=DiscoveryCache.Read(folder,"a",now.AddHours(23));
+            Check(cached?.Packages.Single().Id==guid,"reutilizar consulta após reabrir");
+            Check(DiscoveryCache.Read(folder,"A",now.AddHours(24))==null,"expirar em 24 horas");
+            Check(DiscoveryCache.Read(folder,"A",now.AddSeconds(-1))==null,"rejeitar data futura");
+            Check(!DiscoveryCache.Fresh(page,"B",now),"rejeitar outro hardware");
+            Check(!DiscoveryCache.Save(folder,page with{Error="falha"},now),"falha não substitui sucesso");
+            Check(!DiscoveryCache.Save(folder,page with{Packages=[new(Guid.Empty,"inválido")]},now),"GUID inválido");
+            var restored=new Dictionary<string,CatalogPage>(StringComparer.OrdinalIgnoreCase){["a"]=cached!};
+            Check(BatchCatalog.Lines(first,restored).Count(x=>x.Package==guid)==2,"associação offline por dispositivo");
+            var file=Directory.GetFiles(folder,"*.json",SearchOption.AllDirectories).Single();
+            File.WriteAllText(file,"{");
+            Check(DiscoveryCache.Read(folder,"A",now)==null,"cache corrompido ignorado");
+            Check(DiscoveryCache.Save(folder,page with{Packages=[]},now),"guardar consulta vazia");
+            Check(DiscoveryCache.Read(folder,"A",now)?.Packages.Length==0,"vazio não é falha");
+            Console.WriteLine("Cache Microsoft OK: associação, expiração, falhas e recuperação (simulados)");
+        }finally{Directory.Delete(folder,true);}
         Console.WriteLine("Pesquisa em lote OK · IDs compartilhados, falhas, cancelamento e retomada (simulados)");
     }
 }

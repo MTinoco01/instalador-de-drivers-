@@ -45,7 +45,9 @@
    </Viewbox>
    <StackPanel Grid.Row="2" Margin="24,0,24,32">
     <CheckBox x:Name="Online" Content="Consultar o Windows Update online nesta varredura" HorizontalAlignment="Center"/>
-    <TextBlock Text="Por padrão, a busca usa o catálogo e o cache locais. Nenhum driver será instalado." TextAlignment="Center" TextWrapping="Wrap" Foreground="#ABA7B1" FontSize="13" Margin="0,9,0,0"/>
+    <CheckBox x:Name="WebCatalog" HorizontalAlignment="Center" Margin="0,5,0,0" Content="Pesquisar também no Catálogo Microsoft por dispositivo"/>
+    <TextBlock Text="O catálogo online recebe o primeiro ID de hardware de cada dispositivo. Sem marcar as opções, a busca é local." TextAlignment="Center" TextWrapping="Wrap" Foreground="#C2BEC8" FontSize="13" Margin="0,8,0,0"/>
+    <TextBlock Text="O SCAN não baixa pacotes nem instala drivers." TextAlignment="Center" Foreground="#ABA7B1" FontSize="13" Margin="0,4,0,0"/>
     <Button x:Name="StopWaiting" Visibility="Collapsed" Content="Parar de esperar pelo Windows Update" Click="StopSearch" Margin="0,10,0,0"/>
    </StackPanel>
   </Grid>
@@ -65,6 +67,7 @@
    <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
     <Button Content="Todos os dispositivos" Click="GoDevices" Margin="0,0,8,4"/>
     <Button Content="Windows Update" Click="GoUpdates" Margin="0,0,8,4"/>
+    <Button Content="Catálogo Microsoft" Click="OpenBatch" Margin="0,0,8,4"/>
     <Button Content="Importar drivers" Click="GoSources" Margin="0,0,8,4"/>
    </WrapPanel>
    <StackPanel>

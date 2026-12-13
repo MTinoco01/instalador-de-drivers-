@@ -73,7 +73,7 @@ public partial class MainWindow
         var results=Page("Resultados","Drivers disponíveis","Selecione a instância em Dispositivos. A comparação usa o catálogo local. A instalação exige nova avaliação pelo auxiliar.");
         choices=Add(results,new ListBox{Height=170,DisplayMemberPath="Label"});
         var detail=Add(results,new TextBox{Height=160,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-        choices.SelectionChanged+=(_,_)=>detail.Text=choices.SelectedItem is Option o?JsonSerializer.Serialize(o.Match,pretty):"";
+        choices.SelectionChanged+=(_,_)=>detail.Text=choices.SelectedItem is Option o?DescribeMatch(o):"";
         var actions=Bar(results);
         ButtonFor(actions,"Comparar alternativas",async ()=>{
             var d=SelectedDevice();var q=MatchRequest.From(d,current!.Host,prefs.Order);
@@ -247,7 +247,7 @@ public partial class MainWindow
             tile.Children.Add(new TextBlock{Text=caption,Margin=new Thickness(0,14,0,0),TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap});
             button.Content=tile;button.Width=187;button.Height=122;
         }
-        p=Page("Game Boost","Game Boost","Escolha um aplicativo de segundo plano para reduzir sua prioridade enquanto joga.");
+        p=Page("Game Boost","Game Boost","Escolha o jogo aberto para priorizar seu uso da CPU durante a sessão.");
         var body=new StackPanel();
         p.Children.Add(new Border{Style=(Style)FindResource("Tile"),Width=450,HorizontalAlignment=HorizontalAlignment.Center,
             Margin=new Thickness(0,20,0,0),Padding=new Thickness(28),Child=body});
@@ -259,11 +259,12 @@ public partial class MainWindow
         var state=Add(body,new TextBlock{FontSize=22,HorizontalAlignment=HorizontalAlignment.Center});
         void UpdateBoost()=>state.Text=GameBoost.Pending?"Sessão ativa ou pendente de restauração":"Desativado";
         UpdateBoost();
-        LabelLine(body,"A prioridade passa de normal para abaixo do normal. O aplicativo continua aberto. Ao sair, o atualizador tenta restaurar a prioridade.");
+        LabelLine(body,"Priorizar o jogo pode ajudar quando outros aplicativos disputam a CPU. Ao fechar o atualizador, ele tenta restaurar a prioridade original.");
+        var mode=Add(body,new ComboBox{ItemsSource=new[]{"Priorizar jogo aberto","Reduzir prioridade de aplicativo em segundo plano"},SelectedIndex=0});
         var apps=Add(body,new ComboBox{MinHeight=36});
         var controls=Bar(body);
-        Local(controls,"Listar aplicativos",()=>{apps.ItemsSource=GameBoost.Apps();apps.IsDropDownOpen=true;return "Escolha um aplicativo de segundo plano.";});
-        Local(controls,"Ativar Game Boost",()=>{var a=Pick<GameApp>(apps);if(!Ask("Reduzir a prioridade de "+a+"?"))return "Cancelado.";GameBoost.Begin(a);UpdateBoost();return "Game Boost ativo para "+a;});
+        Local(controls,"Listar aplicativos",()=>{apps.ItemsSource=GameBoost.Apps();apps.IsDropDownOpen=true;return "Escolha o processo correspondente ao modo selecionado.";});
+        Local(controls,"Ativar Game Boost",()=>{var a=Pick<GameApp>(apps);bool game=mode.SelectedIndex==0;if(!Ask((game?"Priorizar o jogo ":"Reduzir a prioridade de ")+a+"?"))return "Cancelado.";GameBoost.Begin(a,game);UpdateBoost();return "Game Boost ativo para "+a;});
         ((Button)controls.Children[1]).Style=(Style)FindResource("Primary");
         Local(controls,"Restaurar prioridade",()=>{GameBoost.End();UpdateBoost();return "Sessão encerrada.";});
     }

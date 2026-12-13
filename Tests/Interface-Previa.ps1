@@ -29,11 +29,18 @@ try{
         if($app.HasExited){throw "Interface encerrou com codigo $($app.ExitCode)"}
         if($timer.Elapsed.TotalSeconds -gt 45){throw 'Botao SCAN ausente na abertura.'}
         if($app.MainWindowHandle -eq [IntPtr]::Zero){continue}
-        $window=$a::FromHandle($app.MainWindowHandle)
+        # O indicador de entrada do Windows pode ocupar MainWindowHandle.
+        $window=$a::RootElement.FindFirst([Windows.Automation.TreeScope]::Children,
+            [Windows.Automation.AndCondition]::new(
+                [Windows.Automation.PropertyCondition]::new($a::ProcessIdProperty,$app.Id),
+                [Windows.Automation.PropertyCondition]::new($a::ClassNameProperty,'Window')))
+        if(!$window){continue}
         $scan=Find $a::AutomationIdProperty 'ScanButton'
     }until($scan)
     $online=Find $a::AutomationIdProperty 'Online'
     if($online.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne 'Off'){throw 'Consulta online ativada por padrao.'}
+    $web=Find $a::AutomationIdProperty 'WebCatalog'
+    if($web.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne 'Off'){throw 'Envio de IDs ativado por padrao.'}
     $scan.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     $timer.Restart()
     do{
@@ -69,13 +76,38 @@ try{
     if($advice.Current.Name){throw 'Orientacao desatualizada para lista vazia.'}
     $search.SetValue('')
     if(!$advice.Current.Name){throw 'Orientacao ausente apos limpar o filtro.'}
+    # Metadados simulados apenas na copia temporaria. Nao baixar o pacote.
+    $json=(Find $a::AutomationIdProperty 'Details').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value
+    $device=($json|ConvertFrom-Json -Depth 64).Atual
+    if($device.Presence -eq 'Present' -and $device.HardwareIds.Count -gt 0){
+        $hardware=$device.HardwareIds[0]
+        $bytes=[Text.Encoding]::UTF8.GetBytes($hardware.ToUpperInvariant())
+        $hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+        $cache=Join-Path $folder 'Dados\ConsultasMicrosoft'
+        [void][IO.Directory]::CreateDirectory($cache)
+        $page=@{Hardware=$hardware;CheckedUtc=[DateTimeOffset]::UtcNow.ToString('o');Error=$null;Packages=@(@{Id=[guid]::NewGuid().ToString();Title='Pacote simulado de teste'})}
+        $page|ConvertTo-Json -Depth 5|Set-Content (Join-Path $cache "$hash.json") -Encoding utf8
+        (Find $a::AutomationIdProperty 'Home').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        (Find $a::AutomationIdProperty 'ScanButton').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $timer.Restart()
+        do{
+            Start-Sleep -Milliseconds 300
+            $packages=Find $a::NameProperty 'Ver pacotes'
+            if($timer.Elapsed.TotalSeconds -gt 60){throw 'O scan nao associou o pacote simulado ao dispositivo.'}
+        }until($packages)
+        if($packages){
+            $headings=$window.FindAll($scope,[Windows.Automation.PropertyCondition]::new($a::ControlTypeProperty,[Windows.Automation.ControlType]::Text))
+            if(!($headings|Where-Object {$_.Current.Name -like 'Ofertas que precisam*'})){throw 'Pacote sem INF fora da revisao.'}
+        }
+        Write-Host 'WPF OK. Consulta simulada recuperada por hardware e encaminhada para revisao.'
+    }else{Write-Host 'Sem ID na primeira linha. Associacao simulada coberta pela suite Core.'}
     (Find $a::NameProperty 'Backups').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     $probe=Find $a::NameProperty ('Testar auxiliar '+[char]0xb7+' UAC')
     if(!$probe -or $probe.Current.IsEnabled){throw 'Botao administrativo ausente ou liberado fora da instalacao.'}
     Write-Host 'WPF OK. Inventario, filtro, orientacao e bloqueio administrativo confirmados.'
 }finally{
     if($app -and !$app.HasExited){
-        [void]$app.CloseMainWindow()
+        if($window){$window.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()}else{[void]$app.CloseMainWindow()}
         if(!$app.WaitForExit(10000)){throw "Janela de teste ainda aberta. Pasta preservada em $folder"}
     }
     $resolved=[IO.Path]::GetFullPath($folder)

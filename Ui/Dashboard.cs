@@ -27,7 +27,7 @@ public partial class MainWindow
     void GoDevices(object sender,RoutedEventArgs e){Search.Clear();Filter.SelectedIndex=0;Pages.SelectedItem=DevicesTab;}
     void GoUpdates(object sender,RoutedEventArgs e)=>Pages.SelectedItem=updatesTab;
     void GoSources(object sender,RoutedEventArgs e)=>Navigate("Fontes");
-    void StopSearch(object sender,RoutedEventArgs e)=>waiting?.Cancel();
+    void StopSearch(object sender,RoutedEventArgs e){if(catalogWait!=null)catalogWait.Cancel();else waiting?.Cancel();}
     void ResetScan(object sender,RoutedEventArgs e)
     {
         Dashboard.Visibility=Visibility.Collapsed;
@@ -49,7 +49,7 @@ public partial class MainWindow
         if(scanning || running || busy || waiting!=null){ScanHint.Text="Aguarde a operação atual e tente novamente.";return;}
         scanning=true;
         bool online=Online.IsChecked==true;
-        ScanButton.IsEnabled=Online.IsEnabled=false;
+        ScanButton.IsEnabled=Online.IsEnabled=WebCatalog.IsEnabled=false;
         ScanLabel.Text="•••";
         Welcome.Text="Verificando seu computador";
         ScanHint.Text="Lendo dispositivos e versões instaladas…";
@@ -78,20 +78,23 @@ public partial class MainWindow
                     return (rows,catalog.Targets.Length);
                 });
                 local=matches.rows.Where(o=>!prefs.Ignored.Any(i=>i.Applies(o.Device,o.Match.Target))).ToArray();
-                if(matches.Length==0)notes.Add("Catálogo local vazio. Importe pacotes em Fontes para ampliar a busca.");
+                if(matches.Length==0)notes.Add("Nenhum INF indexado localmente. Use Fontes ou importe um pacote encontrado para comparar.");
             }
             catch(Exception ex){partial=true;notes.Add("Catálogo indisponível. "+ex.Message);}
             ScanHint.Text=online?"Consultando o Windows Update online…":"Consultando o cache local do Windows Update…";
             StopWaiting.Visibility=Visibility.Visible;
+            StopWaiting.Content="Parar de esperar pelo Windows Update";
             bool fresh=await SearchOffers(online);
             if(stop.IsCancellationRequested)return;
             if(!fresh){partial=true;notes.Add("Windows Update sem resposta nova. "+queryState.Text);}
             var windows=fresh?UpdateRow.Map(devices,offers??[]):Array.Empty<UpdateRow>();
+            if(!await Discover(devices,WebCatalog.IsChecked==true,notes))partial=true;
+            if(stop.IsCancellationRequested)return;
             ShowDashboard(devices,local,windows,notes,partial,online);
         }
         catch(Exception ex){Welcome.Text="Verificação interrompida";ScanHint.Text=ex.Message;}
         finally{
-            scanning=false;ScanLabel.Text="SCAN";ScanButton.IsEnabled=Online.IsEnabled=true;
+            scanning=false;ScanLabel.Text="SCAN";ScanButton.IsEnabled=Online.IsEnabled=WebCatalog.IsEnabled=true;
             StopWaiting.Visibility=Visibility.Collapsed;
         }
     }
@@ -101,13 +104,13 @@ public partial class MainWindow
         findings.Clear();
         var candidates=local.Where(o=>o.Match.Decision!="Bloqueado").ToArray();
         var problems=devices.Where(d=>d.ActiveProblem!=null).ToArray();
-        int count=candidates.Length+windows.Length;
+        int count=candidates.Length+windows.Length+discovered.Length;
         DeviceCount.Text=devices.Length.ToString();OfferCount.Text=count.ToString();ProblemCount.Text=problems.Length.ToString();
         ResultTitle.Text=partial?"Verificação parcial":count>0?"Confira os drivers encontrados":"Nenhuma oferta nas fontes consultadas";
         Coverage.Text=$"{DateTime.Now:dd/MM/yyyy HH:mm}   ·   Catálogo local e Windows Update {(online?"online":"em cache")}   ·   Nenhuma instalação automática";
         if(local.Length>candidates.Length)notes.Add($"Alternativas bloqueadas pelas regras locais · {local.Length-candidates.Length}.");
         if(count>0)notes.Add("Uma oferta pode aparecer em mais de uma fonte. No Windows Update, a versão vem do título e precisa ser confirmada no INF.");
-        if(!online)notes.Add("Para pesquisar online, escolha Novo scan e marque a consulta ao Windows Update.");
+        if(!online && WebCatalog.IsChecked!=true)notes.Add("Para pesquisar na internet, escolha Novo scan e marque as fontes online.");
         ScanNotes.Text=string.Join("\n",notes);
         choices.ItemsSource=local;choices.SelectedIndex=local.Length>0?0:-1;
         foreach(var item in candidates){
@@ -128,6 +131,12 @@ public partial class MainWindow
                     offersGrid.SelectedItem=hit;
                     if(hit!=null)offersGrid.ScrollIntoView(hit);else output.Text="A lista mudou. Faça outro scan.";
                 });
+        }
+        foreach(var group in discovered.GroupBy(x=>x.Instance,StringComparer.OrdinalIgnoreCase)){
+            var first=group.First();
+            AddFinding(2,first.Instance,first.Device,
+                $"Catálogo Microsoft   ·   {group.Count()} pacote(s) para conferir\nInstalada {first.Installed}   ·   {first.Hardware[0]}\nA pesquisa por ID ainda não confirma a compatibilidade.",
+                "Ver pacotes",()=>ShowBatch(first.Instance));
         }
         foreach(var d in problems)AddFinding(3,d.InstanceId,d.Name,DeviceAdvice.Describe(d),"Ver dispositivo",()=>SelectDevice(d));
         int newerDevices=findings.Where(x=>x.Group==1).Select(x=>x.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count();

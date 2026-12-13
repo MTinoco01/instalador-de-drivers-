@@ -92,7 +92,7 @@ public record GameApp(int Pid,long Started,string Name)
 }
 public static class GameBoost
 {
-    record Undo(GameApp App,ProcessPriorityClass Before);
+    record Undo(GameApp App,ProcessPriorityClass Before,ProcessPriorityClass? Applied=null);
     static string FileName=>Path.Combine(Storage.UserRoot,"boost.json");
     public static bool Pending=>File.Exists(FileName);
     public static GameApp[] Apps()
@@ -111,25 +111,27 @@ public static class GameBoost
     }
     static bool Same(Process p,GameApp app)=>p.SessionId==Process.GetCurrentProcess().SessionId &&
         p.StartTime.ToUniversalTime().Ticks==app.Started && p.ProcessName==app.Name;
-    public static void Begin(GameApp app)
+    public static void Begin(GameApp app,bool prioritizeGame=false)
     {
         if(Pending || !Apps().Contains(app)) throw new InvalidOperationException("Atualize a lista ou restaure a sessão anterior.");
         using var p=Process.GetProcessById(app.Pid);
         if(!Same(p,app) || p.PriorityClass!=ProcessPriorityClass.Normal) throw new InvalidOperationException("Processo alterado.");
         Directory.CreateDirectory(Storage.UserRoot);
+        var applied=prioritizeGame?ProcessPriorityClass.AboveNormal:ProcessPriorityClass.BelowNormal;
         using(var f=new FileStream(FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-        {JsonSerializer.Serialize(f,new Undo(app,p.PriorityClass));f.Flush(true);}
-        p.PriorityClass=ProcessPriorityClass.BelowNormal;
+        {JsonSerializer.Serialize(f,new Undo(app,p.PriorityClass,applied));f.Flush(true);}
+        p.PriorityClass=applied;
     }
     public static void End()
     {
         if(!Pending) return;
         var undo=JsonSerializer.Deserialize<Undo>(File.ReadAllBytes(FileName))??throw new InvalidDataException();
-        if(undo.Before!=ProcessPriorityClass.Normal) throw new InvalidDataException();
+        var applied=undo.Applied??ProcessPriorityClass.BelowNormal;
+        if(applied is not (ProcessPriorityClass.AboveNormal or ProcessPriorityClass.BelowNormal) || undo.Before!=ProcessPriorityClass.Normal) throw new InvalidDataException();
         try
         {
             using var p=Process.GetProcessById(undo.App.Pid);
-            if(Same(p,undo.App) && p.PriorityClass==ProcessPriorityClass.BelowNormal) p.PriorityClass=undo.Before;
+            if(Same(p,undo.App) && p.PriorityClass==applied) p.PriorityClass=undo.Before;
         }
         catch(ArgumentException){} // PID já encerrado.
         File.Delete(FileName);

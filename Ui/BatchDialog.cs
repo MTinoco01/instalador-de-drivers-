@@ -16,12 +16,14 @@ public partial class MainWindow
         public string Label=>$"{Device.Name}   ·   {Device.DriverVersion??"sem versão"}   ·   {Device.Diagnosis}";
     }
 
-    void OpenBatch(object sender,RoutedEventArgs e)
+    void OpenBatch(object sender,RoutedEventArgs e)=>ShowBatch(null);
+    void ShowBatch(string? instance)
     {
         if(current is not Snapshot snapshot){output.Text="Aguarde o inventário.";return;}
         var devices=snapshot.Devices.Where(d=>d.Presence==Presence.Present).ToArray();
         var choices=devices.Where(d=>d.HardwareIds.Any(Matching.ValidId)).OrderByDescending(d=>d.ActiveProblem.HasValue)
             .ThenBy(d=>d.Name).Select(d=>new BatchChoice(d)).ToArray();
+        LoadPages(BatchCatalog.Plan(devices,true));
         var panel=new StackPanel{Margin=new Thickness(18)};
         var dialog=new Window{Title="Pesquisa em lote · Microsoft Update Catalog",Owner=this,Width=990,Height=810,
             MaxWidth=SystemParameters.WorkArea.Width,MaxHeight=SystemParameters.WorkArea.Height,
@@ -76,7 +78,7 @@ public partial class MainWindow
             var pages=plan.Where(q=>batchPages.ContainsKey(q.Hardware)).Select(q=>batchPages[q.Hardware]).ToArray();
             int failures=pages.Count(p=>p.Error!=null);
             int packages=pages.SelectMany(p=>p.Packages).DistinctBy(h=>h.Id).Count();
-            summary.Text=$"{list.SelectedItems.Count} dispositivo(s) · {plan.Length} IDs únicos · {pages.Length-failures} consultas concluídas · {failures} falhas · {plan.Length-pages.Length} pendentes · {packages} pacotes distintos. Resultados mantidos nesta sessão.";
+            summary.Text=$"{list.SelectedItems.Count} dispositivo(s) · {plan.Length} IDs únicos · {pages.Length-failures} consultas concluídas · {failures} falhas · {plan.Length-pages.Length} pendentes · {packages} pacotes distintos. Consultas concluídas ficam em cache por até 24 horas.";
             progress.Maximum=Math.Max(1,plan.Length);progress.Value=pages.Length;
             options.IsEnabled=list.IsEnabled=Idle();
             run.IsEnabled=Idle() && plan.Any(Pending);
@@ -114,6 +116,7 @@ public partial class MainWindow
             {
                 await BatchCatalog.Scan(work,page=>{
                     batchPages[page.Hardware]=page;done++;
+                    if(page.Error==null)DiscoveryCache.Save(Storage.UserRoot,page,DateTimeOffset.UtcNow);
                     status.Text=$"{done} de {work.Length} consultas processadas · {page.Hardware}";
                     Render();
                 },scope.Token);
@@ -159,11 +162,22 @@ public partial class MainWindow
         import.Click+=async (_,_)=>{
             if(!Idle() || busy || grid.SelectedItem is not CatalogLine {Package:Guid id} row || !Ask("Baixar e indexar sem instalar?\n"+row.Title))return;
             importingBatch=busy=true;Render();status.Text="Importando…";
-            try{status.Text=ReportImport(await Task.Run(()=>IsolatedImport.CatalogUpdate(id,stop.Token)))+"\nConfira o INF em Resultados.";}
+            try{
+                var reports=await Task.Run(()=>IsolatedImport.CatalogUpdate(id,stop.Token));
+                await CompareImported(row.Instance,reports);
+                importingBatch=false;
+                dialog.Close();
+            }
             catch(Exception ex){status.Text=ex.Message;}
             finally{importingBatch=busy=false;Render();}
         };
         dialog.Closing+=(_,args)=>{if(importingBatch){args.Cancel=true;return;}active?.Cancel();};
-        FilterChoices();dialog.ShowDialog();
+        FilterChoices();
+        if(instance!=null){
+            list.UnselectAll();
+            list.SelectedItem=choices.FirstOrDefault(x=>x.Device.InstanceId.Equals(instance,StringComparison.OrdinalIgnoreCase));
+            Plan();
+        }
+        dialog.ShowDialog();
     }
 }

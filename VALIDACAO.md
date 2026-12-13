@@ -1,3 +1,9 @@
+# Catálogo Microsoft integrado ao SCAN em 8 de dezembro de 2026
+
+As nove etapas de validação passaram. O teste WPF confirmou que as duas consultas externas começam desmarcadas. A leitura local encontrou 191 dispositivos presentes e zero ofertas. Em pasta temporária, uma página simulada foi associada ao hardware no segundo SCAN e apareceu para revisão. A suíte também testou validade de 24 horas, respostas vazias, falhas e cache corrompido.
+
+A conexão HTTPS ao site do Catálogo Microsoft foi bloqueada no ambiente de teste. A pesquisa pública real e a importação de um CAB remoto continuam sem confirmação nesta rodada. Nenhum driver foi instalado.
+
 # Interface de 8 de dezembro de 2026
 
 As nove etapas de Validar-Tudo passaram no Windows 10 x64. O teste WPF abriu a tela inicial, confirmou a opção online desligada, acionou o SCAN, conferiu os contadores e a busca, voltou à tela inicial e verificou o inventário e o bloqueio administrativo. O scanner e o PnPUtil concordaram em 190 instâncias presentes, 76 ausentes, uma com código 28 e nenhuma com código 43. A consulta local encontrou zero ofertas.

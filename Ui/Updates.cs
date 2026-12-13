@@ -114,7 +114,7 @@ public partial class MainWindow
         {
             output.Text="Obtendo o pacote pelo Windows Update…";
             var reports=await Task.Run(()=>IsolatedImport.Wua(row.Offer));
-            output.Text=ReportImport(reports)+"\nConfira as alternativas na aba Resultados.";
+            await CompareImported(row.Device.InstanceId,reports);
         }
         catch(Exception ex){output.Text="Falha ao importar · "+ex.Message;}
         finally{busy=importing=false;ShowOffer();}
