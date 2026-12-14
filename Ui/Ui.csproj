@@ -5,7 +5,10 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <ProjectReference Include="..\Core\Core.csproj" />
+    <Content Condition="'$(ManagedOnly)' != 'true'" Include="..\artifacts\$(Platform)\$(Configuration)\FpsWorker.exe" CopyToOutputDirectory="PreserveNewest" Link="FpsWorker.exe" />
+    <EmbeddedResource Condition="'$(ManagedOnly)' != 'true'" Include="..\artifacts\$(Platform)\$(Configuration)\FpsWorker.exe" LogicalName="Ui.FpsWorker" />
     <Content Condition="'$(ManagedOnly)' != 'true'" Include="..\artifacts\$(Platform)\$(Configuration)\NativeBridge.dll" CopyToOutputDirectory="PreserveNewest" Link="NativeBridge.dll" />
   </ItemGroup>
   <ItemGroup><Compile Include="..\InstallerWorker\BootEvidence.cs" Link="BootEvidence.cs" /></ItemGroup>

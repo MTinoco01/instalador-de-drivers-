@@ -1,0 +1,46 @@
+using Core;
+using static ScannerCases;
+
+static class GamingCases
+{
+    public static void Run()
+    {
+        var game=new GameEntry("Jogo","Steam",@"D:\Games\Demo");
+        Check(game.Matches(@"d:\games\demo\bin\test.exe")&&!game.Matches(@"D:\Games\Demo2\test.exe"),"pasta exata");
+        var manual=new GameEntry("Manual","Manual",@"D:\Games\test.exe",true);
+        Check(!manual.Matches(@"C:\Other\test.exe"),"executável exato");
+        var csv=new[]{"ProcessID,SwapChainAddress,MsBetweenPresents"}
+            .Concat(Enumerable.Repeat("1,A,10",99)).Concat(["1,A,20","2,A,50","1,B,100","1,A,NaN"]);
+        var (mean,low,last)=FrameStats.FromCsv(csv).Read();
+        Check(Math.Abs(mean!.Value-100000d/1010)<0.001 && low==50 && last==10.1,"FPS, 1% low e frametime");
+        var stats=new FrameStats();stats.Push(double.NaN);stats.Push(-1);
+        Check(stats.Read().Mean==null,"quadros inválidos");
+        stats.Push(50);stats.Push(51);
+        Check(stats.SlowFrames==1 && stats.Recent().Length==2,"quadros lentos");
+        Check(new MemoryInfo(5,19,20).Low && new MemoryInfo(1,10,20).Low && !new MemoryInfo(4,10,20).Low,"margem de memória");
+        var policy=new AdaptivePolicy();
+        Check(!policy.Update(true,false)&&!policy.Update(true,false)&&policy.Update(true,false)&&policy.Busy,"pressão sustentada");
+        for(int i=0;i<5;i++)Check(!policy.Update(false,true),"aguardar recuperação");
+        Check(policy.Update(false,true)&&!policy.Busy,"recuperação sustentada");
+        var log=new GameLog(DateTimeOffset.Now,"Demo","Teste",90,[],null,null,null,70,6,null,"");
+        var difference=Benchmark.Compare(log,log with{Seconds=300,GpuPeak=75});
+        Check(difference.Contains("Sem FPS")&&difference.Contains("Pico GPU")&&difference.Contains("Durações"),"comparação parcial");
+        Check(Benchmark.Compare(log,log with{Title="Outro"}).Contains("mesmo jogo"),"evitar comparação entre jogos");
+        var hist=new FrameStats();
+        for(int i=0;i<999;i++)hist.Push(10);
+        Check(hist.Range().LowPointOne==null,"amostra insuficiente para 0,1%");
+        hist.Push(100);
+        Check(hist.Range()==new FrameRange(10,100,10),"faixa e 0,1% low");
+        var cooling=new CoolingPolicy();
+        Check(!cooling.Update(null,86,false)&&!cooling.Update(null,86,false)&&cooling.Update(null,86,false),"calor sustentado");
+        for(int i=0;i<14;i++)Check(!cooling.Update(null,72,false),"resfriamento");
+        Check(cooling.Update(null,72,false)&&!cooling.Cooling,"retorno térmico");
+        var incident=new Moment(10,55,95,93,98,95,4,35,null);
+        var sample=log with{Analysis=new(hist.Range(),[incident],[incident],35,0)};
+        Check(SessionAnalysis.Advice(sample).Contains("VRAM")&&SessionAnalysis.Advice(sample).Contains("Disco"),"indícios durante quedas");
+        var latency=new Latency();
+        latency.Add(10);latency.Add(14);latency.Add(null);latency.Add(10);
+        Check(latency.Report().Contains("25")&&latency.Report().Contains("11 ms"),"perda e ping médio");
+        Console.WriteLine("Game Booster OK · jogos, captura CSV, média, 1% low, tempo de quadro e rede");
+    }
+}

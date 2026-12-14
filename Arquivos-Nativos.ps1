@@ -1,9 +1,9 @@
-﻿# Lista fechada. Dados, scripts, símbolos e arquivos extras nunca são provisionados.
+# Lista fechada. Dados, scripts, símbolos e arquivos extras nunca são provisionados.
 function Get-RuntimeNames {
     foreach($app in 'Ui','InstallerWorker','Extractor','CatalogService'){
         foreach($suffix in '.exe','.dll','.deps.json','.runtimeconfig.json'){"$app$suffix"}
     }
-    'Core.dll','NativeBridge.dll','e_sqlite3.dll','Microsoft.Data.Sqlite.dll',
+    'FpsWorker.exe','Core.dll','NativeBridge.dll','e_sqlite3.dll','Microsoft.Data.Sqlite.dll',
     'SQLitePCLRaw.batteries_v2.dll','SQLitePCLRaw.core.dll','SQLitePCLRaw.provider.e_sqlite3.dll',
     'System.CodeDom.dll','System.Management.dll'
 }

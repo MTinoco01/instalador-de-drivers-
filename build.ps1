@@ -44,6 +44,8 @@ try {
     if (!(Get-Command dotnet.exe -ErrorAction Ignore)) { throw 'Instale o SDK .NET 10.' }
     & $msbuild 'NativeBridge\NativeBridge.vcxproj' /m "/p:Platform=$Arch" "/p:Configuration=$Configuration"
     if ($LASTEXITCODE) { throw 'Falha no NativeBridge.' }
+    & $msbuild "FpsWorker\FpsWorker.vcxproj" /m "/p:Platform=$Arch" "/p:Configuration=$Configuration"
+    if ($LASTEXITCODE) { throw "Falha no auxiliar de FPS." }
     foreach ($project in 'Ui','InstallerWorker','CatalogService','Extractor','Tests') {
         & dotnet build "$project\$project.csproj" -c $Configuration "-p:Platform=$Arch" @extra
         if ($LASTEXITCODE) { throw "Falha ao compilar $project." }
@@ -67,7 +69,7 @@ try {
     if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -eq $Arch) {
         & ".\Tests\$output\Tests.exe" --require-current-sqlite --catalog-dir $dest
         if ($LASTEXITCODE) { throw 'Falha nos testes.' }
-        foreach($file in "Ui.exe","InstallerWorker.exe","Extractor.exe","NativeBridge.dll","e_sqlite3.dll"){
+        foreach($file in "Ui.exe","FpsWorker.exe","InstallerWorker.exe","Extractor.exe","NativeBridge.dll","e_sqlite3.dll"){
             if(!(Test-Path -LiteralPath (Join-Path $dest $file))){throw "Arquivo ausente na distribuição: $file"}
         }
         if((Get-FileHash "$dest\NativeBridge.dll").Hash -ne (Get-FileHash "Tests\$output\NativeBridge.dll").Hash){throw "DLL publicada diverge da testada."}
@@ -76,6 +78,22 @@ try {
         Set-Content -LiteralPath $marker -Value "Testes locais de leitura concluídos"
         if($Preview){
             $pointer=Join-Path $PSScriptRoot 'artifacts\preview\atual.txt'
+            if(Test-Path -LiteralPath $pointer -PathType Leaf){
+                $previous=[IO.File]::ReadAllText($pointer).Trim()
+                if($previous -cmatch '^[a-f0-9]{32}$'){
+                    $oldDir=Join-Path (Split-Path $pointer) $previous
+                    $oldData=Join-Path $oldDir 'Dados'
+                    $profile=Join-Path $oldData 'games.json'
+                    if(Test-Path -LiteralPath $profile -PathType Leaf){
+                        foreach($entry in @($oldDir,$oldData,$profile)){
+                            if([IO.File]::GetAttributes($entry) -band [IO.FileAttributes]::ReparsePoint){throw 'Perfil redirecionado. Migração interrompida.'}
+                        }
+                        $newData=Join-Path $dest 'Dados'
+                        [void][IO.Directory]::CreateDirectory($newData)
+                        [IO.File]::Copy($profile,(Join-Path $newData 'games.json'),$false)
+                    }
+                }
+            }
             [IO.File]::WriteAllText($pointer,[IO.Path]::GetFileName($dest))
         }
         if ($Run) { & "$dest\Ui.exe" }

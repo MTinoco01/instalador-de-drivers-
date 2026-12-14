@@ -111,7 +111,29 @@ public static class GameBoost
     }
     static bool Same(Process p,GameApp app)=>p.SessionId==Process.GetCurrentProcess().SessionId &&
         p.StartTime.ToUniversalTime().Ticks==app.Started && p.ProcessName==app.Name;
-    record Session(Undo[] Changes, Guid? OriginalPlan);
+    record Session(Undo[] Changes, Guid? OriginalPlan,Guid? AppliedPlan=null,int? Toast=null,int? Owner=null,long? Started=null,Guid? Transition=null);
+    static readonly Guid Saver=new("a1841308-3541-4fab-bc81-f71556f20b4a");
+    const string Notifications=@"Software\Microsoft\Windows\CurrentVersion\PushNotifications";
+    static int ToastValue()
+    {
+        using var key=Registry.CurrentUser.OpenSubKey(Notifications);
+        return key?.GetValue("ToastEnabled") is int value?value:-1;
+    }
+    static void Toast(int value)
+    {
+        using var key=Registry.CurrentUser.CreateSubKey(Notifications);
+        if(value==-1)key.DeleteValue("ToastEnabled",false);
+        else key.SetValue("ToastEnabled",value,RegistryValueKind.DWord);
+    }
+    static void VerifyOwner(Session session)
+    {
+        if(session.Owner is not int id || id==Environment.ProcessId)return;
+        try{
+            using var process=Process.GetProcessById(id);
+            if(!process.HasExited && process.StartTime.ToUniversalTime().Ticks==session.Started)
+                throw new InvalidOperationException("A sessão pertence a outra janela aberta.");
+        }catch(ArgumentException){}
+    }
     static readonly Guid Performance=new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
     [System.Runtime.InteropServices.DllImport("powrprof.dll")]
     static extern int PowerGetActiveScheme(IntPtr root,out IntPtr ptr);
@@ -136,18 +158,21 @@ public static class GameBoost
         try {using var p=Process.GetProcessById(app.Pid);return !p.HasExited && Same(p,app);}
         catch(Exception e) when(e is ArgumentException or InvalidOperationException){return false;}
     }
-    public static void Begin(GameApp? game,IEnumerable<GameApp> background,bool power)
+    public static void Begin(GameApp? game,IEnumerable<GameApp> background,bool power,bool saver=false,bool quiet=false,bool observe=false)
     {
         var changes=background.Distinct().Select(a=>new Undo(a,ProcessPriorityClass.Normal,ProcessPriorityClass.BelowNormal)).ToList();
         if(game!=null)changes.Add(new(game,ProcessPriorityClass.Normal,ProcessPriorityClass.AboveNormal));
-        if((!power && changes.Count==0) || changes.Select(c=>c.App.Pid).Distinct().Count()!=changes.Count)
+        if((!power && !saver && !quiet && !observe && changes.Count==0) || changes.Select(c=>c.App.Pid).Distinct().Count()!=changes.Count)
             throw new InvalidOperationException("Selecione aplicativos diferentes do jogo.");
         var available=Apps().ToHashSet();
         if(Pending || changes.Any(c=>!available.Contains(c.App)))throw new InvalidOperationException("Atualize a lista ou restaure a sessão anterior.");
-        Guid? original=power?Plan():null;
-        if(original==Performance)original=null;
+        Guid applied=saver?Saver:Performance;
+        Guid? original=power||saver?Plan():null;
+        if(original==applied)original=null;
+        int? toast=quiet?ToastValue():null;
+        using var owner=Process.GetCurrentProcess();
         Directory.CreateDirectory(Storage.UserRoot);
-        Save(new Session(changes.ToArray(),original),false);
+        Save(new Session(changes.ToArray(),original,applied,toast,owner.Id,owner.StartTime.ToUniversalTime().Ticks),false);
         try
         {
             foreach(var c in changes)
@@ -156,7 +181,8 @@ public static class GameBoost
                 if(!Same(p,c.App)||p.PriorityClass!=c.Before)throw new InvalidOperationException("Processo alterado.");
                 p.PriorityClass=c.Applied!.Value;
             }
-            if(original!=null)SetPlan(Performance);
+            if(original!=null)SetPlan(applied);
+            if(quiet)Toast(0);
         }
         catch {End();throw;}
     }
@@ -171,9 +197,47 @@ public static class GameBoost
         }
         finally{File.Delete(temp);}
     }
+    static readonly Guid Balanced=new("381b4222-f694-41f0-9685-ff5bb260df2e");
+    public static void Cooling(bool reduce)
+    {
+        var s=JsonSerializer.Deserialize<Session>(File.ReadAllBytes(FileName))??throw new InvalidDataException();
+        VerifyOwner(s);
+        Guid expected=reduce?Performance:Balanced,next=reduce?Balanced:Performance;
+        if(s.Owner!=Environment.ProcessId||s.OriginalPlan==null||s.AppliedPlan!=expected||Plan()!=expected)
+            throw new InvalidOperationException("Plano alterado externamente. Controle térmico pausado.");
+        Save(s with{Transition=next},true);
+        SetPlan(next);
+        Save(s with{AppliedPlan=next,Transition=null},true);
+    }
+    public static void AdjustBackground(GameApp[] apps,bool lower)
+    {
+        var session=JsonSerializer.Deserialize<Session>(File.ReadAllBytes(FileName))??throw new InvalidDataException();
+        VerifyOwner(session);
+        if(session.Owner!=Environment.ProcessId)throw new InvalidOperationException("Sessão não reconhecida.");
+        var eligible=lower?Apps().ToHashSet():[];
+        var changes=session.Changes.ToList();
+        foreach(var app in apps.Distinct()){
+            if(!Running(app))continue;
+            using var p=Process.GetProcessById(app.Pid);
+            if(!Same(p,app))continue;
+            if(lower){
+                if(!eligible.Contains(app)||changes.Any(c=>c.App==app)||p.PriorityClass!=ProcessPriorityClass.Normal)continue;
+                changes.Add(new(app,ProcessPriorityClass.Normal,ProcessPriorityClass.BelowNormal));
+                Save(session with {Changes=changes.ToArray()},true);
+                p.PriorityClass=ProcessPriorityClass.BelowNormal;
+            }else{
+                var undo=changes.Find(c=>c.App==app && c.Applied==ProcessPriorityClass.BelowNormal);
+                if(undo==null)continue;
+                if(p.PriorityClass==undo.Applied)p.PriorityClass=undo.Before;
+                changes.Remove(undo);
+                Save(session with {Changes=changes.ToArray()},true);
+            }
+        }
+    }
     public static void AttachGame(GameApp game)
     {
         var session=JsonSerializer.Deserialize<Session>(File.ReadAllBytes(FileName))??throw new InvalidDataException();
+        VerifyOwner(session);
         if(session.Changes.Any(c=>c.App.Pid==game.Pid || c.Applied!=ProcessPriorityClass.BelowNormal) || !Apps().Contains(game))
             throw new InvalidOperationException("Atualize a seleção do jogo.");
         using var p=Process.GetProcessById(game.Pid);
@@ -189,6 +253,7 @@ public static class GameBoost
         Session session=root.TryGetProperty("Changes",out _)
             ?root.Deserialize<Session>()??throw new InvalidDataException()
             :new([root.Deserialize<Undo>()??throw new InvalidDataException()],null);
+        VerifyOwner(session);
         var errors=new List<Exception>();
         foreach(var c in session.Changes)
         {
@@ -203,7 +268,9 @@ public static class GameBoost
             catch(ArgumentException){}
             catch(Exception e){errors.Add(e);}
         }
-        try{if(session.OriginalPlan is Guid plan && Plan()==Performance)SetPlan(plan);}
+        try{if(session.Toast is -1 or 1 && ToastValue()==0)Toast(session.Toast.Value);}
+        catch(Exception e){errors.Add(e);}
+        try{if(session.OriginalPlan is Guid plan && (Plan()==(session.AppliedPlan??Performance)||session.Transition is Guid transition&&Plan()==transition))SetPlan(plan);}
         catch(Exception e){errors.Add(e);}
         if(errors.Count>0)throw new AggregateException("Restauração incompleta. Tente novamente.",errors);
         File.Delete(FileName);

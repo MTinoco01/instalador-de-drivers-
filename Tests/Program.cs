@@ -21,6 +21,7 @@ if(args.Contains("--require-current-sqlite"))
 try
 {
     PipeCases.Run().GetAwaiter().GetResult();
+    GamingCases.Run();
     VendorCases.Run().GetAwaiter().GetResult();
     WindowsCases.Run(); ScannerCases.Run(); UpdateCases.Run(); CatalogLookupCases.Run();
     BatchCases.Run().GetAwaiter().GetResult(); CrashCases.Run(); Suite.Run(catalogDir);

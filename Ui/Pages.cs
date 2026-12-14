@@ -46,7 +46,7 @@ public partial class MainWindow
             if(busy)return;
             busy=true;b.IsEnabled=false;output.Text="Em andamento · "+name;
             try{output.Text=await run();}
-            catch(Exception ex){output.Text="Operação interrompida · "+ex.Message;}
+            catch(Exception ex){LogFailure(name,ex);output.Text="Operação interrompida · "+ex.Message;}
             finally{busy=false;b.IsEnabled=true;}
         };
     }
@@ -130,7 +130,7 @@ public partial class MainWindow
             Catalog.Revoke("artifact",o.Match.Target.Hash,reason.Text);return "Revogação registrada.";
         });
         Local(Bar(ignored),"Desfazer exclusão",()=>{prefs.Ignored.Remove(Pick<IgnoreRule>(rules));prefs.Save();rules.ItemsSource=prefs.Ignored.ToArray();return "Exclusão removida.";});
-        SourcesPage();RecoveryPage();ToolsPage();SettingsPage();
+        SourcesPage();RecoveryPage();ToolsPage();HealthPage();SettingsPage();
     }
     sealed record Option(Device Device,Candidate Match)
     {
@@ -257,6 +257,7 @@ public partial class MainWindow
         Local(bar,"Salvar",()=>{prefs.Order=(Preference)order.SelectedIndex;prefs.AutoScan=auto.IsChecked==true;prefs.ShowIgnored=show.IsChecked==true;prefs.Save();return "Preferências salvas.";});
         Local(bar,"Recomendado",()=>{order.SelectedIndex=0;auto.IsChecked=true;show.IsChecked=false;return "Clique em Salvar para aplicar.";});
         Local(bar,"Cancelar alterações",()=>{order.SelectedIndex=(int)prefs.Order;auto.IsChecked=prefs.AutoScan;show.IsChecked=prefs.ShowIgnored;return "Alterações descartadas.";});
+        Personalize(p);
         LabelLine(p,"A API é opcional. A interface consulta o SQLite diretamente. Execute CatalogService.exe para servir manifestos em http://127.0.0.1:47831.");
     }
 }

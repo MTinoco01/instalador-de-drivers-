@@ -1,4 +1,5 @@
 using Core;
+using System.IO;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -40,9 +41,9 @@ sealed class BoostMeter
         catch {unavailable=true;return null;}
     }
     public record Sample(string Cpu,string Gpu,string Ram);
-    public Sample Read()
+    public Sample Read(uint? nvidia=null)
     {
-        string cpu="—",ram="—";
+        string cpu="",ram="";
         if(GetSystemTimes(out var idle,out var kernel,out var user))
         {
             ulong total=kernel+user;
@@ -53,34 +54,36 @@ sealed class BoostMeter
         var mem=new ulong[8];
         mem[0]=64;
         if(GlobalMemoryStatusEx(mem))ram=$"{(mem[1]-mem[2])/1073741824d:F1} GiB";
-        string gpu=Gpu() is double value?$"{value:F0}%":"—";
+        string gpu=nvidia.HasValue?$"{nvidia}%":Gpu() is double value?$"{value:F0}%":"";
         return new(cpu,gpu,ram);
     }
 }
 
 public partial class MainWindow
 {
-    record BoostCandidate(GameApp App,long? Ram,bool Game)
+    record BoostCandidate(GameApp App,long? Ram,bool Game,string Path)
     {
         public override string ToString()=>$"{(Game?"Jogo provável · ":"")}{App}"+(Ram.HasValue?$" · {Ram} MiB":"");
     }
-    static BoostCandidate[] BoostCandidates()=>GameBoost.Apps().Select(app=>{
+    GameEntry[] library=[];
+    BoostCandidate[] BoostCandidates()=>GameBoost.Apps().Select(app=>{
         long? ram=null;
         bool game=false;
+        string path="";
         try
         {
             using var p=Process.GetProcessById(app.Pid);
             if(p.StartTime.ToUniversalTime().Ticks==app.Started)
             {
                 ram=p.WorkingSet64/1048576;
-                string path=p.MainModule?.FileName??"";
+                path=p.MainModule?.FileName??"";
                 game=new[]{@"\steamapps\common\",@"\Epic Games\",@"\XboxGames\",@"\MTA San Andreas",@"\FiveM.app\",@"\Riot Games\"}
                     .Any(x=>path.Contains(x,StringComparison.OrdinalIgnoreCase))
                     || new[]{"gta_sa","GTA5","tlou-ii","cs2","Minecraft.Windows","Multi Theft Auto","RDR2"}.Contains(app.Name,StringComparer.OrdinalIgnoreCase);
             }
         }
         catch(Exception e) when(e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception){}
-        return new BoostCandidate(app,ram,game);
+        return new BoostCandidate(app,ram,game||library.Any(g=>g.Matches(path)),path);
     }).ToArray();
 
     bool ownsBoost;
@@ -111,6 +114,10 @@ public partial class MainWindow
         var state=Add(heading,new TextBlock{FontSize=21,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap});
         var hint=new TextBlock{Foreground=Brushes.LightGray,TextWrapping=TextWrapping.Wrap};
         heading.Children.Add(hint);
+        var display=Add(page,new ComboBox{ItemsSource=new[]{"Compacto","Detalhado"},SelectedIndex=0,Width=158,HorizontalAlignment=HorizontalAlignment.Right,ToolTip="Exibição do painel e do histórico"});
+        bool Compact()=>display.SelectedIndex==0;
+        var quick=new TextBlock{FontWeight=FontWeights.SemiBold,FontSize=16,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,8)};
+        page.Children.Add(quick);
         var meters=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Columns=3};
         page.Children.Add(meters);
         StackPanel Card(Panel parent)
@@ -128,12 +135,12 @@ public partial class MainWindow
             row.Children.Add(new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),Text=glyph,
                 FontSize=22,Foreground=accent,Margin=new Thickness(0,0,10,0),VerticalAlignment=VerticalAlignment.Center});
             row.Children.Add(new TextBlock{Text=title,VerticalAlignment=VerticalAlignment.Center,Foreground=muted,FontWeight=FontWeights.SemiBold});
-            var value=new TextBlock{FontSize=23,FontWeight=FontWeights.SemiBold,Text="—",HorizontalAlignment=HorizontalAlignment.Right};
+            var value=new TextBlock{FontSize=23,FontWeight=FontWeights.SemiBold,Text="",HorizontalAlignment=HorizontalAlignment.Right};
             row.Children.Add(value);
             return value;
         }
         var cpu=Metric("CPU","\uE950","Uso total do processador");
-        var gpu=Metric("GPU","\uE7F4","Uso do motor gráfico mais ocupado");
+        var gpu=Metric("GPU","\uE7F4","Uso da GPU NVIDIA ou do motor gráfico mais ocupado");
         var ram=Metric("RAM","\uE964","Memória física em uso");
         var live=new TextBlock{FontSize=12,Foreground=muted,TextWrapping=TextWrapping.Wrap};
         page.Children.Add(live);
@@ -143,7 +150,14 @@ public partial class MainWindow
         page.Children.Add(columns);
         var settings=Card(columns);
         Add(settings,new TextBlock{Text="Perfil de desempenho",FontSize=18,FontWeight=FontWeights.SemiBold});
-        var profile=Add(settings,new ComboBox{ItemsSource=new[]{"Leve · apenas segundo plano","Equilibrado · priorizar jogo","Desempenho · agressivo + alto consumo"},SelectedIndex=2});
+        string[] modes=["Leve","Equilibrado","Desempenho","Econômico","Extremo","Inteligente","Personalizado","Só medir","Competitivo"];
+        var profile=Add(settings,new ComboBox{ItemsSource=modes,SelectedIndex=2});
+        var description=Add(settings,new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=muted});
+        var custom=Add(settings,new StackPanel());
+        var priority=Add(custom,new CheckBox{Content="Priorizar o jogo",IsChecked=true});
+        var power=Add(custom,new CheckBox{Content="Usar plano Alto desempenho"});
+        var quiet=Add(settings,new CheckBox{Content="Silenciar notificações do Windows"});
+        var overlay=Add(settings,new CheckBox{Content="Painel sobre o jogo (janela sem bordas)"});
         var auto=Add(settings,new CheckBox{Content="Restaurar ao fechar o jogo",IsChecked=true});
         LabelLine(settings,"Jogo aberto");
         var target=Add(settings,new ComboBox());
@@ -157,7 +171,6 @@ public partial class MainWindow
         var scroll=new ScrollViewer{MaxHeight=200,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         scroll.Content=list;background.Children.Add(scroll);
         LabelLine(background,"Os marcados cedem prioridade de CPU ao jogo. Eles continuam abertos e podem responder mais devagar.");
-        LabelLine(settings,"Desempenho ativa o plano Alto desempenho e aumenta o consumo de energia. Ao sair, os ajustes são restaurados.");
         var selected=new HashSet<GameApp>();
         BoostCandidate[] all=[];
         GameApp? Target()=>profile.SelectedIndex==0?null:(target.SelectedItem as BoostCandidate)?.App;
@@ -167,10 +180,12 @@ public partial class MainWindow
             count.Text=$"Segundo plano  ·  {selected.Count} de {total}";
             toggle.IsEnabled=total>0;
             toggle.Content=total>0 && selected.Count==total?"Desmarcar todos":"Marcar todos";
-            hint.Text=profile.SelectedIndex==0
-                ?selected.Count==0?"Marque ao menos um aplicativo.":"Pronto para ativar."
-                :Target() is GameApp game?$"Jogo selecionado · {game.Name}":profile.SelectedIndex==2?"Pode ativar agora. Vou aguardar um jogo reconhecido.":"Abra e selecione um jogo.";
+            hint.Text=profile.SelectedIndex==0?"Marque aplicativos em segundo plano.":
+                Target() is GameApp game?$"Jogo selecionado · {game.Name}":
+                profile.SelectedIndex==2?"Ative antes de abrir o jogo ou escolha uma janela.":"Selecione um jogo aberto.";
         }
+        static bool Suggest(BoostCandidate c)=>!c.Game && c.App.Name.ToLowerInvariant() is
+            "chrome" or "msedge" or "firefox" or "opera" or "brave" or "spotify" or "teams" or "ms-teams" or "onedrive" or "code";
         void Render()
         {
             list.Children.Clear();
@@ -192,11 +207,26 @@ public partial class MainWindow
             target.SelectedItem=all.FirstOrDefault(x=>x.App==prior)??all.FirstOrDefault(x=>x.Game&&!selected.Contains(x.App));
             Render();
         }
-        profile.SelectionChanged+=(_,_)=>{
-
-            target.IsEnabled=auto.IsEnabled=profile.SelectedIndex!=0;
+        void Mode()
+        {
+            int mode=profile.SelectedIndex;
+            description.Text=mode switch{
+                0=>"Reduz a prioridade dos marcados, sem priorizar um jogo.",
+                1=>"Prioriza o jogo e mantém o plano atual.",
+                2=>"Prioriza o jogo e usa Alto desempenho. Maior consumo de energia.",
+                3=>"Usa Economia de energia. Pode reduzir FPS.",
+                4=>"Alto desempenho e redução de prioridade dos aplicativos sugeridos, mesmo sem marcação.",
+                5=>"Ajusta a prioridade dos aplicativos sugeridos conforme a carga. Escolhe o plano inicial pela bateria e pelo uso do PC.",
+                8=>"Prioriza o jogo, reduz a prioridade dos aplicativos sugeridos e usa Alto desempenho com controle térmico.",
+                6=>"Combine os ajustes abaixo com a seleção de segundo plano.",
+                _=>"Registra uma partida sem alterar prioridades, energia ou notificações."};
+            target.IsEnabled=auto.IsEnabled=mode!=0;
+            quiet.IsEnabled=background.IsEnabled=mode!=7;
+            custom.Visibility=mode==6?Visibility.Visible:Visibility.Collapsed;
             Render();
-        };
+        }
+        profile.SelectionChanged+=(_,_)=>Mode();
+        Mode();
         target.SelectionChanged+=(_,_)=>Render();
         toggle.Click+=(_,_)=>{
             var available=all.Where(x=>x.App!=Target()).Select(x=>x.App).ToArray();
@@ -206,14 +236,242 @@ public partial class MainWindow
         };
         Local(tools,"Atualizar lista",()=>{Load(BoostCandidates());return $"{all.Length} janelas disponíveis.";});
         Render();
+
+        Local(tools,"Sugerir",()=>{
+            selected.UnionWith(all.Where(c=>Suggest(c)&&c.App!=Target()).Select(c=>c.App));Render();
+            return "Navegadores, mídia e ferramentas conhecidas. Revise antes de ativar.";
+        });
+        var stats=Card(page);
+        var frameText=Add(stats,new TextBlock{Text="FPS e 1% low disponíveis durante a partida com PresentMon.",FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap});
+        var sensorText=Add(stats,new TextBlock{TextWrapping=TextWrapping.Wrap});
+        var advice=Add(stats,new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=muted});
+        var fpsMessage=Add(stats,new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=muted,Visibility=Visibility.Collapsed});
+        var memoryText=Add(stats,new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=muted});
+        var utilities=Bar(stats);
+        var authorize=Add(utilities,new Button{Content="Autorizar FPS",Visibility=Visibility.Collapsed,
+            ToolTip="Pedir permissão ao Windows para medir os quadros DirectX desta partida."});
+        string brief="",full="";
+        bool warningActive=false;
+        void DisplayReadings()
+        {
+            bool small=Compact();
+            meters.Visibility=frameText.Visibility=sensorText.Visibility=live.Visibility=small?Visibility.Collapsed:Visibility.Visible;
+            advice.Visibility=small&&!warningActive?Visibility.Collapsed:Visibility.Visible;
+            quick.Text=brief;
+            quick.Visibility=small&&brief.Length>0?Visibility.Visible:Visibility.Collapsed;
+            RenderHud();
+        }
+        DisplayReadings();
+        Local(utilities,"Minimizar na bandeja",()=>{ToTray();return "Clique duas vezes no ícone para voltar.";});
+        Local(utilities,"Alternar painel",()=>{ShowHud(hud==null);return "Painel para jogos em janela ou sem bordas.";});
+        StackPanel Drawer(string title)
+        {
+            var content=new StackPanel();
+            Add(Card(page),new Expander{Header=title,Content=content,FontSize=14});return content;
+        }
+        var games=Drawer("Central de jogos e automação");
+        var gameList=Add(games,new ComboBox());
+        var banner=Add(games,new DockPanel());
+        var cover=Add(banner,new Image{Width=100,Height=120,Stretch=Stretch.Uniform});
+        var gameInfo=Add(banner,new TextBlock{TextWrapping=TextWrapping.Wrap,LineHeight=23,VerticalAlignment=VerticalAlignment.Center});
+        var playBar=Bar(games);
+        var ruleText=Add(games,new TextBlock{TextWrapping=TextWrapping.Wrap});
+        var automatic=Add(games,new CheckBox{Content="Ativar o perfil salvo ao detectar este jogo e restaurar ao sair"});
+        var commands=Bar(games);
+        LabelLine(games,"Salve o perfil e as opções da sessão acima. A ativação automática não fecha programas. A seleção manual de janelas vale só para a partida atual.");
+        var maintenance=Drawer("Aplicativos, inicialização, Docker e WSL");
+        Maintenance(maintenance,()=>selected.ToArray());
+        var networkPanel=Drawer("Rede e estabilidade");
+        var benchmark=Drawer("Benchmark   ·   comparar partidas");
+        LabelLine(benchmark,"Escolha duas partidas do mesmo jogo. Para uma comparação útil, mantenha a mesma cena e as mesmas configurações.");
+        var left=Add(benchmark,new ComboBox());
+        var right=Add(benchmark,new ComboBox());
+        var comparison=Add(benchmark,new TextBlock{TextWrapping=TextWrapping.Wrap,LineHeight=23});
+        void Compare(){
+            if(left.SelectedItem is GameLog a && right.SelectedItem is GameLog b)
+                comparison.Text=ReferenceEquals(a,b)?"Escolha duas sessões diferentes.":Benchmark.Compare(a,b);
+            else comparison.Text="Grave pelo menos duas sessões do mesmo jogo.";
+        }
+        left.SelectionChanged+=(_,_)=>Compare();
+        right.SelectionChanged+=(_,_)=>Compare();
+        var history=Drawer("Histórico de partidas");
+        var onlySelected=Add(history,new CheckBox{Content="Filtrar pelo jogo selecionado na central"});
+        var reports=Add(history,new StackPanel());
+        GameData data;
+        bool writable=true;
+        try{data=GameData.Load();}catch(Exception){writable=false;data=new();LabelLine(games,"Não foi possível ler games.json. Gravação suspensa para preservar seus dados.");}
+        void SaveData()
+        {
+            if(!writable)throw new InvalidOperationException("Arquivo de perfis indisponível.");
+            data.Save();
+        }
+        gaming=data;saveGaming=SaveData;
+        NetworkTools(networkPanel,data,SaveData);
+        ConfigureHud(Drawer("Painel em jogo"),data,SaveData);
+        onlySelected.Click+=(_,_)=>Reports();
+        void Reports()
+        {
+            var logs=data.History.AsEnumerable().Reverse().ToArray();
+            left.ItemsSource=logs;right.ItemsSource=logs;
+            right.SelectedItem=logs.FirstOrDefault();
+            left.SelectedItem=logs.Skip(1).FirstOrDefault(x=>x.Title==logs[0].Title);
+            Compare();
+            reports.Children.Clear();
+            if(data.History.Count==0)LabelLine(reports,"Use Só medir e depois jogue com um perfil para comparar as sessões.");
+            foreach(var r in logs.Where(h=>onlySelected.IsChecked!=true||h.Title==(gameList.SelectedItem as GameEntry)?.Title).Take(40)){
+                var other=data.History.LastOrDefault(x=>x.Title==r.Title && (x.Mode=="Só medir")!=(r.Mode=="Só medir") && x.Average>0);
+                string delta=other!=null && r.Average>0?$" · {r.Average-other.Average:+0.0;-0.0;0} FPS frente a {other.Mode} ({other.Start.LocalDateTime:g})":"";
+                var duration=TimeSpan.FromSeconds(r.Seconds);
+                string time=duration.TotalHours>=1?$"{(int)duration.TotalHours}h {duration.Minutes:00}min":
+                    duration.TotalMinutes>=1?$"{duration.Minutes}min {duration.Seconds:00}s":$"{duration.Seconds}s";
+                var summary=Compact()?new List<string>{r.Title}:new List<string>{r.Start.LocalDateTime.ToString("dd/MM HH:mm"),r.Title,r.Mode,time};
+                var usage=new List<string>();
+                if(r.CpuUsage.HasValue)usage.Add($"CPU {r.CpuUsage:F0}%");
+                if(r.GpuUsage.HasValue)usage.Add($"GPU {r.GpuUsage:F0}%");
+                if(Compact()){
+                    summary.AddRange(usage);
+                    if(r.RamPeak.HasValue)summary.Add($"RAM máx. {r.RamPeak:F1} GiB");
+                    if(r.CpuPeak.HasValue)summary.Add($"CPU {r.CpuPeak:F0} °C");
+                }
+                if(r.Average>0)summary.Add($"{r.Average:F0} FPS");
+                if(r.GpuPeak.HasValue)summary.Add($"GPU máx. {r.GpuPeak:F0} °C");
+                var details=new List<string>{r.Start.LocalDateTime.ToString("g")+"   ·   "+duration.ToString("g")};
+                details.Add(r.Mode);
+                if(usage.Count>0)details.Add("Uso médio    "+string.Join("    ",usage));
+                if(r.Average>0)details.Add($"FPS médio {r.Average:F1}"+(r.Low.HasValue?$"   ·   1% low {r.Low:F1}":"")+delta);
+                else details.Add("FPS não registrado");
+                var peaks=new List<string>();
+                if(r.CpuPeak.HasValue)peaks.Add($"CPU {r.CpuPeak:F0} °C");
+                if(r.GpuPeak.HasValue)peaks.Add($"GPU {r.GpuPeak:F0} °C");
+                if(r.RamPeak.HasValue)peaks.Add($"RAM {r.RamPeak:F1} GiB");
+                if(r.VramPeak.HasValue)peaks.Add($"VRAM {r.VramPeak:F0} MiB");
+                if(peaks.Count>0)details.Add("Picos   ·   "+string.Join("   ·   ",peaks));
+                if(r.SlowFrames.HasValue)details.Add($"Quadros acima de 50 ms    {r.SlowFrames}");
+                if(r.Thermal.HasValue)details.Add("Limitação térmica da GPU    "+(r.Thermal.Value?"Detectada":"Não observada"));
+                if(r.Apps.Length>0)details.Add("Prioridade reduzida   ·   "+string.Join(", ",r.Apps));
+                if(!string.IsNullOrWhiteSpace(r.Network))details.Add("Rede   ·   "+r.Network);
+                var entry=new Expander{
+                    Header=new TextBlock{Text=string.Join("     ",summary),TextWrapping=TextWrapping.Wrap},
+                    Content=new TextBlock{Text=string.Join("\n",details),Foreground=muted,Margin=new Thickness(28,4,0,8),TextWrapping=TextWrapping.Wrap},
+                    Margin=new Thickness(0,3,0,3)};
+                var content=new StackPanel();
+                var firstLine=(TextBlock)entry.Content;
+                entry.Content=content;content.Children.Add(firstLine);
+                bool drawn=false;
+                entry.Expanded+=(_,_)=>{if(!drawn){Review(content,r);drawn=true;}};
+                reports.Children.Add(entry);
+            }
+        }
+        Reports();
+        display.SelectionChanged+=(_,_)=>{DisplayReadings();Reports();};
+        var imported=Add(history,new TextBlock{TextWrapping=TextWrapping.Wrap});
+        ButtonFor(Bar(history),"Analisar CSV do PresentMon",async ()=>{
+            var file=new Microsoft.Win32.OpenFileDialog{Filter="Captura PresentMon|*.csv"};
+            if(file.ShowDialog()!=true)return "Cancelado.";
+            var stats=await Task.Run(()=>FrameStats.FromCsv(File.ReadLines(file.FileName)));
+            var (avg,low,ms)=stats.Read();
+            imported.Text=$"FPS médio {avg:F0}"+(low.HasValue?$"    1% low {low:F0}":"")+$"    Últimos quadros {ms:F1} ms";
+            imported.Text+="    "+stats.Range();
+            return "Captura analisada localmente.";
+        });
+        GameRule Rule()=>new(profile.SelectedIndex,automatic.IsChecked==true,quiet.IsChecked==true,power.IsChecked==true,priority.IsChecked==true,overlay.IsChecked==true);
+        void Inspect()
+        {
+            if(gameList.SelectedItem is not GameEntry g){gameInfo.Text="";cover.Source=null;return;}
+            gameInfo.Text=GameSummary(data,g);
+            cover.Source=LocalCover(data.Covers.GetValueOrDefault(g.Path));
+            cover.Visibility=cover.Source==null?Visibility.Collapsed:Visibility.Visible;
+            if(onlySelected.IsChecked==true)Reports();
+            var saved=data.Rules.GetValueOrDefault(g.Path);
+            automatic.IsChecked=saved?.Auto==true;
+            ruleText.Text=g.Path+"\n"+(saved==null?"Sem perfil salvo":modes[saved.Mode]+(saved.Auto?" · automático":" · manual"));
+        }
+        gameList.SelectionChanged+=(_,_)=>Inspect();
+        GameEntry[] stores=[];
+        void UpdateLibrary(string? path=null)
+        {
+            library=data.Added.Concat(stores).DistinctBy(g=>g.Path,StringComparer.OrdinalIgnoreCase).ToArray();
+            gameList.ItemsSource=library.OrderByDescending(x=>data.Favorites.Contains(x.Path)).ThenBy(x=>x.Title).ToArray();
+            gameList.SelectedItem=library.FirstOrDefault(g=>g.Path==path)??gameList.Items.Cast<GameEntry>().FirstOrDefault();
+            if(library.Length==0)ruleText.Text="Nenhum jogo detectado. Adicione o executável.";
+        }
+        async Task<string> DiscoverGames()
+        {
+            stores=await Task.Run(GameData.Discover);
+            UpdateLibrary((gameList.SelectedItem as GameEntry)?.Path);
+            return $"{library.Length} jogos encontrados.";
+        }
+        bool scanned=false;
+        async Task LoadLibrary(){
+            if(scanned)return;
+            scanned=true;
+            try{await DiscoverGames();}catch(Exception ex){ruleText.Text=ex.Message;}
+        }
+        page.IsVisibleChanged+=async (_,_)=>{if(page.IsVisible)await LoadLibrary();};
+        Loaded+=async (_,_)=>{if(data.Rules.Values.Any(r=>r.Auto))await LoadLibrary();};
+        UpdateLibrary();
+        ButtonFor(commands,"Buscar jogos",DiscoverGames);
+        Local(commands,"Adicionar EXE",()=>{
+            var dialog=new Microsoft.Win32.OpenFileDialog{Filter="Executável de jogo|*.exe"};
+            if(dialog.ShowDialog()!=true)return "Cancelado.";
+            string path=dialog.FileName;
+            if(!data.Added.Any(g=>g.Path==path))data.Added.Add(new(Path.GetFileNameWithoutExtension(path),"Manual",path,true));
+            SaveData();UpdateLibrary(path);return "Jogo cadastrado. Nenhum executável foi iniciado.";
+        });
+        Local(commands,"Salvar perfil",()=>{
+            var game=Pick<GameEntry>(gameList);
+            var rule=Rule();
+            if(rule.Mode==0)return "Leve depende de uma seleção manual de aplicativos. Escolha outro perfil.";
+            if(rule.Auto && !Ask($"Ativar {modes[rule.Mode]} automaticamente para {game.Title}?\n{description.Text}\nOs ajustes serão restaurados ao sair do jogo."))return "Cancelado.";
+            data.Rules[game.Path]=rule;SaveData();Inspect();return "Perfil salvo.";
+        });
+        Local(commands,"Carregar perfil",()=>{
+            var g=Pick<GameEntry>(gameList);
+            if(!data.Rules.TryGetValue(g.Path,out var r))return "Nenhum perfil salvo.";
+            profile.SelectedIndex=r.Mode;quiet.IsChecked=r.Quiet;power.IsChecked=r.Power;priority.IsChecked=r.Priority;overlay.IsChecked=r.Overlay;
+            return "Perfil carregado.";
+        });
+        Local(commands,"Remover perfil",()=>{
+            var g=Pick<GameEntry>(gameList);
+            data.Rules.Remove(g.Path);data.Added.RemoveAll(x=>x.Path==g.Path);SaveData();UpdateLibrary();Inspect();
+            return "Perfil removido. Os arquivos do jogo foram preservados.";
+        });
         var meter=new BoostMeter();
-        string session="";
-        bool loadedMetrics=false;
-        GameApp? watching=null;
-        bool active=false,first=true,reading=false,waitingGame=false,detecting=false;
-        var existing=new HashSet<GameApp>();
-        DateTime nextDetection=DateTime.MinValue;
+        var sensors=new Sensors();
+        string session="",title="",usedMode="",traffic="";
+        string[] affected=[];
+        double? cpuPeak=null,gpuPeak=null,ramPeak=null,vramPeak=null;
+        double cpuSum=0,gpuSum=0;
+        int cpuSamples=0,gpuSamples=0;
+        var adaptive=new AdaptivePolicy();
+        GameApp[] dynamicApps=[];
+        bool? limited=null;
+        var trend=new Queue<long>();
+        Frames? frames=null;
+        GameApp? watching=null,playing=null,skip=null;
+        TrafficActions(networkPanel,()=>playing);
+        void UpdateCapture()
+        {
+            bool missing=frames!=null && frames.Summary(true)=="";
+            authorize.Visibility=missing && !frames!.Requesting?Visibility.Visible:Visibility.Collapsed;
+            fpsMessage.Visibility=missing && Compact()?Visibility.Visible:Visibility.Collapsed;
+            if(frames!=null){
+                fpsMessage.Text=frames.CaptureStatus;
+                frameText.Text=frames.Summary();
+            }
+        }
+        display.SelectionChanged+=(_,_)=>UpdateCapture();
+        authorize.Click+=(_,_)=>{
+            if(frames==null || playing==null)return;
+            frames.Authorize(playing);
+            UpdateCapture();
+        };
+        bool active=false,first=true,reading=false,waitingGame=false,detecting=false,restoreOnExit=false;
+        DateTimeOffset started=default;
         int generation=0;
+        var existing=new HashSet<GameApp>();
+        DateTime nextAlert=DateTime.MinValue;
+        DateTime nextRead=DateTime.MinValue,nextList=DateTime.MinValue,nextDetection=DateTime.MinValue;
         void Status()
         {
             bool pending=GameBoost.Pending;
@@ -228,98 +486,264 @@ public partial class MainWindow
             actions.Children[0].Visibility=pending?Visibility.Collapsed:Visibility.Visible;
             actions.Children[1].Visibility=pending?Visibility.Visible:Visibility.Collapsed;
         }
+        SessionRecorder? recorder=null;
+        bool manageHeat=false;
+        void Record(BoostCandidate game)
+        {
+            playing=game.App;
+            watching=restoreOnExit?playing:null;
+            title=library.FirstOrDefault(x=>x.Matches(game.Path))?.Title??game.App.Name;
+            started=DateTimeOffset.Now;
+            cpuPeak=gpuPeak=ramPeak=vramPeak=null;
+            cpuSum=gpuSum=cpuSamples=gpuSamples=0;
+            limited=null;trend.Clear();adaptive=new();
+            recorder=new(manageHeat);
+            frames=new Frames(game.App.Pid);
+            UpdateCapture();
+            session=$"{usedMode} · {title} · {affected.Length} em segundo plano";
+        }
+        void Finish()
+        {
+            endTraffic?.Set();
+            if(frames==null)return;
+            var (avg,low,_)=frames.Stats.Read();
+            int? slow=avg.HasValue?frames.Stats.SlowFrames:null;
+            var analysis=recorder?.Finish(frames.Stats);recorder=null;
+            frames.Dispose();frames=null;UpdateCapture();
+            brief=full=hudWarning="";hudLines=["","",""];hudTimes=[];DisplayReadings();
+            data.History.Add(new(started,title,usedMode,(int)(DateTimeOffset.Now-started).TotalSeconds,affected,avg,low,cpuPeak,gpuPeak,ramPeak,vramPeak,traffic,cpuSamples>0?cpuSum/cpuSamples:null,gpuSamples>0?gpuSum/gpuSamples:null,slow,limited,analysis));
+            try{SaveData();Reports();if(gameList.SelectedItem is GameEntry latest)gameInfo.Text=GameSummary(data,latest);}catch(Exception ex){live.Text="Falha ao salvar histórico · "+ex.Message;}
+            frameText.Text="Última sessão · "+title+(avg>0?$" · {avg:F0} FPS":"");
+        }
+        finishRecord=Finish;
         string Restore()
         {
-            watching=null;
             GameBoost.End();
-            ownsBoost=active=waitingGame=false;generation++;first=true;loadedMetrics=false;
-            Status();
-            return "Sessão encerrada. Configurações restauradas quando ainda estavam sob controle do Game Boost.";
+            skip=playing??skip;playing=watching=null;
+            ownsBoost=active=waitingGame=false;generation++;first=true;
+            Finish();ShowHud(false);Status();
+            return "Sessão encerrada. Ajustes restaurados quando ainda sob controle do Game Booster.";
         }
-        Local(actions,"Ativar Game Booster",()=>{
-            var game=Target();
-            if(profile.SelectedIndex==1 && game==null)return "Escolha o jogo aberto.";
-            if(profile.SelectedIndex==0 && selected.Count==0)return "Marque pelo menos um aplicativo em segundo plano.";
-            bool power=profile.SelectedIndex==2;
-            string summary=(game==null?"":$"Priorizar {game}\n")+
-                string.Join("\n",selected.Select(a=>"Reduzir prioridade de "+a))+
-                (power?"\nUsar Alto desempenho, se disponível.":"");
-            if(game==null && power)summary+="\nPriorizar o próximo jogo reconhecido.";
-            if(!Ask(summary+"\n\nAplicar nesta sessão?"))return "Cancelado.";
-            try
-            {
-                GameBoost.Begin(game,selected,power);
+        string Begin(BoostCandidate? game,GameRule rule,BoostCandidate[] windows,bool automaticStart)
+        {
+            int mode=rule.Mode;
+            if(game!=null && !GameBoost.Running(game.App))return "O jogo já fechou. Atualize a lista.";
+            if(mode is <0 or >8 || (mode!=2 && mode!=0 && game==null))return "Selecione um jogo aberto.";
+            bool battery=System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus==System.Windows.Forms.PowerLineStatus.Offline;
+            bool pressure=Sensors.Memory().Usage>=80;
+            bool high=mode is 2 or 4 or 8 || (mode==6&&rule.Power) ||
+                (mode==5 && !battery && (pressure || int.TryParse(cpu.Text.TrimEnd('%'),out var load)&&load>=70));
+            bool saver=mode==3 || mode==5&&battery;
+            bool prioritize=mode is 1 or 2 or 4 or 5 or 8 || mode==6&&rule.Priority;
+            var apps=automaticStart||mode==7?new HashSet<GameApp>():selected.ToHashSet();
+            if(mode is 4 or 8)apps.UnionWith(windows.Where(Suggest).Select(c=>c.App));
+            var dynamicSet=mode==5?windows.Where(c=>Suggest(c)&&c.App!=game?.App&&!apps.Contains(c.App)).Select(c=>c.App).ToArray():Array.Empty<GameApp>();
+            if(game!=null)apps.Remove(game.App);
+            if(mode==0&&apps.Count==0)return "Marque ao menos um aplicativo.";
+            var message=$"{modes[mode]} · {game?.App.Name??(mode==0?"Segundo plano":"Aguardar jogo")}\n"+
+                (high?"Alto desempenho · maior consumo\n":saver?"Economia de energia\n":"Plano atual\n")+
+                (rule.Quiet&&mode!=7?"Silenciar notificações\n":"")+string.Join("\n",apps.Select(a=>"Reduzir prioridade · "+a));
+            if(high)message+="\nControle térmico automático com retorno ao plano Alto desempenho após resfriar.";
+            if(dynamicSet.Length>0)message+="\nAjuste adaptativo de CPU · "+string.Join(", ",dynamicSet.Select(a=>a.Name));
+            var preflight=MemoryInfo.Read();
+            if(preflight?.Low==true)message+="\nPouca memória disponível. "+preflight;
+            if(!automaticStart&&!Ask(message+"\nAplicar nesta sessão?"))return "Cancelado.";
+            try{
+                GameBoost.Begin(prioritize?game?.App:null,apps,high,saver,rule.Quiet&&mode!=7,game!=null);
                 generation++;
-                watching=auto.IsChecked==true?game:null;
+                restoreOnExit=automaticStart||auto.IsChecked==true;
                 ownsBoost=active=true;
-                waitingGame=game==null && power;
-                existing=all.Select(x=>x.App).ToHashSet();
-                session=$"Ativo  ·  {game?.Name??(waitingGame?"Aguardando jogo":"Leve")}  ·  {selected.Count} em segundo plano"+(power?"  ·  Alto desempenho":"");
+                waitingGame=game==null&&mode==2;
+                existing=windows.Select(x=>x.App).ToHashSet();
+                manageHeat=high;
+                dynamicApps=dynamicSet;
+                affected=apps.Select(a=>a.Name).ToArray();
+                usedMode=modes[mode];
+                session=waitingGame?"Desempenho · aguardando jogo":$"Leve · {apps.Count} em segundo plano";
+                if(game!=null)Record(game);
+                if(rule.Overlay)ShowHud(true);
                 return session;
+            }finally{Status();}
+        }
+        GameEntry? requested=null;
+        GameRule? requestedRule=null;
+        DateTime expires=DateTime.MinValue,refreshStores=DateTime.UtcNow.AddMinutes(2);
+        Local(playBar,"Jogar com Boost",()=>{
+            if(active||GameBoost.Pending)return "Restaure a sessão atual primeiro.";
+            var g=Pick<GameEntry>(gameList);
+            var rule=data.Rules.GetValueOrDefault(g.Path)??Rule();
+            if(requested!=null)return "Cancele a espera pelo jogo anterior primeiro.";
+            if(rule.Mode==0)return "Selecione um perfil para o jogo.";
+            var path=g.FileOnly?g.Path:data.Launchers.GetValueOrDefault(g.Path)??"";
+            if(!IsGameExe(path,g)){
+                var picker=new Microsoft.Win32.OpenFileDialog{InitialDirectory=g.FileOnly?Path.GetDirectoryName(g.Path):g.Path,Title="Selecione o executável do jogo na pasta de instalação",Filter="Jogo|*.exe"};
+                if(picker.ShowDialog()!=true)return "Cancelado.";
+                path=picker.FileName;
+                if(!IsGameExe(path,g))return "Escolha um executável da pasta cadastrada.";
             }
-            finally{Status();}
+            if(!Ask($"Abrir {path} com o perfil {modes[rule.Mode]}?\nA sessão será restaurada ao fechar o jogo."))return "Cancelado.";
+            if(!g.FileOnly){data.Launchers[g.Path]=path;SaveData();}
+            if(!BoostCandidates().Any(c=>c.Path.Equals(path,StringComparison.OrdinalIgnoreCase))){
+                using var proc=Process.Start(new ProcessStartInfo(path){WorkingDirectory=Path.GetDirectoryName(path)!,UseShellExecute=false});
+            }
+            requested=g;requestedRule=rule;expires=DateTime.UtcNow.AddMinutes(2);skip=null;
+            return "Aguardando a janela de "+g.Title;
         });
+        Local(playBar,"Favoritar ou desfazer",()=>{
+            var g=Pick<GameEntry>(gameList);
+            if(!data.Favorites.Remove(g.Path))data.Favorites.Add(g.Path);
+            SaveData();UpdateLibrary(g.Path);return "Favoritos atualizados.";
+        });
+        Local(playBar,"Escolher capa",()=>{
+            var g=Pick<GameEntry>(gameList);
+            var file=new Microsoft.Win32.OpenFileDialog{Filter="Capa local|*.png;*.jpg;*.jpeg"};
+            if(file.ShowDialog()!=true)return "Cancelado.";
+            if(LocalCover(file.FileName)==null)return "Use uma imagem local de até 12 MiB.";
+            data.Covers[g.Path]=file.FileName;SaveData();Inspect();return "Capa atualizada.";
+        });
+        Local(playBar,"Cancelar espera",()=>{requested=null;return "Espera cancelada. O jogo permanece aberto.";});
+        Local(actions,"Ativar Game Booster",()=>Begin(all.FirstOrDefault(c=>c.App==Target()),Rule(),all,false));
         ((Button)actions.Children[0]).Style=(Style)FindResource("Primary");
         Local(actions,"Restaurar sessão",Restore);
         Status();
-        DateTime nextRead=DateTime.MinValue,nextList=DateTime.MinValue;
         timer.Tick+=async (_,_)=>{
-            if(active && !GameBoost.Pending)
-            {
-                ownsBoost=active=waitingGame=false;watching=null;generation++;first=true;Status();
+            if(active && !GameBoost.Pending){
+                ownsBoost=active=waitingGame=false;playing=watching=null;generation++;Finish();ShowHud(false);Status();
             }
-            if(waitingGame && !detecting && DateTime.UtcNow>=nextDetection)
-            {
+            if(playing!=null){
+                try{
+                    if(!GameBoost.Running(playing)){
+                        if(watching!=null)output.Text=Restore();
+                        else{Finish();playing=null;session=usedMode+" · partida encerrada";Status();}
+                    }
+                }catch(Exception ex){watching=playing=null;output.Text="Restaure manualmente. "+ex.Message;}
+            }
+            var now=DateTime.UtcNow;
+            if(requested!=null&&(now>=expires||active)){requested=null;if(!active)output.Text="Janela não detectada em dois minutos. Selecione o jogo manualmente.";}
+            if(IsVisible&&WindowState!=WindowState.Minimized&&page.IsVisible&&!active&&!busy&&now>=refreshStores&&!gameList.IsDropDownOpen){
+                refreshStores=now.AddMinutes(2);
+                try{var updated=await Task.Run(GameData.Discover);if(!stores.SequenceEqual(updated)){stores=updated;UpdateLibrary((gameList.SelectedItem as GameEntry)?.Path);}}
+                catch(Exception ex){output.Text=ex.Message;}
+                return;
+            }
+            bool shouldScan=!active&&!GameBoost.Pending && (requested!=null||data.Rules.Values.Any(r=>r.Auto) ||
+                IsVisible && WindowState!=WindowState.Minimized && page.IsVisible && (first||now>=nextList));
+            if((waitingGame||shouldScan)&&!detecting&&!busy&&now>=nextDetection){
                 detecting=true;
                 int request=generation;
-                try
-                {
-                    var games=await Task.Run(BoostCandidates);
-                    if(request!=generation || !waitingGame || stop.IsCancellationRequested)return;
-                    var found=games.FirstOrDefault(x=>x.Game && !existing.Contains(x.App));
-                    if(found!=null)
-                    {
-                        waitingGame=false;
-                        GameBoost.AttachGame(found.App);
-                        watching=auto.IsChecked==true?found.App:null;
-                        session=$"Ativo · {found.App.Name} · Alto desempenho";
-                        Status();
+                try{
+                    var items=await Task.Run(BoostCandidates);
+                    if(request!=generation||stop.IsCancellationRequested||busy)return;
+                    if(waitingGame){
+                        var found=items.FirstOrDefault(x=>x.Game&&!existing.Contains(x.App));
+                        if(found!=null){
+                            waitingGame=false;
+                            GameBoost.AttachGame(found.App);Record(found);Status();
+                        }
+                    }else if(!GameBoost.Pending){
+                        if(page.IsVisible&&!target.IsDropDownOpen&&(first||now>=nextList)){
+                            Load(items);first=false;nextList=now.AddSeconds(10);
+                        }
+                        if(skip!=null&&!items.Any(c=>c.App==skip)&&!GameBoost.Running(skip))skip=null;
+                        if(requested!=null){
+                            string exe=requested.FileOnly?requested.Path:data.Launchers.GetValueOrDefault(requested.Path)??"";
+                            var match=items.FirstOrDefault(x=>x.Path.Equals(exe,StringComparison.OrdinalIgnoreCase));
+                            if(match!=null){requested=null;skip=match.App;output.Text=Begin(match,requestedRule!,items,true);}
+                            return;
+                        }
+                        foreach(var item in items.Where(x=>x.Game&&x.App!=skip)){
+                            var entry=library.FirstOrDefault(g=>g.Matches(item.Path));
+                            if(entry==null||!data.Rules.TryGetValue(entry.Path,out var rule)||!rule.Auto)continue;
+                            skip=item.App;
+                            output.Text=Begin(item,rule,items,true);break;
+                        }
                     }
-                }
-                catch(Exception ex)
-                {
-                    waitingGame=false;
-                    session="Alto desempenho · jogo sem prioridade extra";
-                    Status();output.Text=ex.Message+" Restaure a sessão e selecione o jogo manualmente.";
-                }
+                }catch(Exception ex){output.Text="Detecção · "+ex.Message;if(active)session="Confira o jogo ou restaure a sessão.";Status();}
                 finally{detecting=false;nextDetection=DateTime.UtcNow.AddSeconds(3);}
             }
-            if(watching!=null)
-            {
-                try{if(!GameBoost.Running(watching))output.Text=Restore();}
-                catch(Exception ex){watching=null;output.Text="Restaure manualmente. "+ex.Message;}
-            }
-            if(!page.IsVisible){loadedMetrics=false;return;}
-            if(reading || DateTime.UtcNow<nextRead)return;
+            if(reading||now<nextRead||(!active&&(!page.IsVisible||WindowState==WindowState.Minimized)&&hud==null))return;
             reading=true;
             int version=generation;
-            try
-            {
-                if(!busy && !GameBoost.Pending && !target.IsDropDownOpen && (first || DateTime.UtcNow>=nextList))
-                {
-                    var items=await Task.Run(BoostCandidates);
-                    if(!busy && !GameBoost.Pending && !target.IsDropDownOpen && version==generation &&
-                        (first || !items.Select(x=>x.App).SequenceEqual(all.Select(x=>x.App))))Load(items);
-                    first=false;nextList=DateTime.UtcNow.AddSeconds(10);
+            try{
+                var recording=recorder;
+                var currentGame=playing;
+                var (basic,detail,heavy)=await Task.Run(()=>{
+                    var report=sensors.Read();
+                    return (meter.Read(report.GpuLoad),report,currentGame==null?null:recording?.Background(currentGame.Pid));
+                });
+                if(stop.IsCancellationRequested||version!=generation)return;
+                cpu.Text=basic.Cpu;gpu.Text=basic.Gpu;ram.Text=basic.Ram;
+                traffic=detail.Net;
+                var usage=new List<string>();
+                if(basic.Cpu.Length>0)usage.Add("CPU "+basic.Cpu);
+                if(basic.Gpu.Length>0)usage.Add("GPU "+basic.Gpu);
+                var thermal=new List<string>();
+                if(detail.CpuTemp.HasValue)thermal.Add($"CPU {detail.CpuTemp:F0} °C");
+                if(detail.GpuTemp.HasValue)thermal.Add($"GPU {detail.GpuTemp:F0} °C");
+                string temperatures=string.Join("    ",thermal);
+                var extra=new List<string>(thermal);
+                if(detail.CpuMHz.HasValue)extra.Add($"CPU {detail.CpuMHz:F0} MHz");
+                if(detail.GpuMHz.HasValue)extra.Add($"GPU {detail.GpuMHz:F0} MHz");
+                if(detail.Power.HasValue)extra.Add($"{detail.Power:F0} W");
+                if(detail.Vram.HasValue)extra.Add($"VRAM {detail.Vram:F0}"+(detail.Capacity.HasValue?$"/{detail.Capacity:F0}":"")+" MiB");
+                if(heavy!=null)extra.Add("Segundo plano · "+heavy);
+                if(detail.Direct)extra.Add("NVML");
+                if(playing!=null && GameWindowMode(playing.Pid) is {Length:>0} windowMode)extra.Add(windowMode);
+                if(networkLive.Length>0)traffic+="    "+networkLive;
+                sensorText.Text=string.Join("    ",extra)+"\n"+traffic;
+                advice.Text=Sensors.Advice(detail,basic.Cpu,basic.Gpu);
+                var memory=MemoryInfo.Read();
+                memoryText.Text=memory?.ToString()??"";
+                memoryText.Foreground=memory?.Low==true?accent:muted;
+                bool pressureWarning=memory?.Low==true;
+                if(pressureWarning)advice.Text+=" Pouca margem de memória. Salve o trabalho e revise os processos antes de abrir outro jogo.";
+                bool hot=detail.GpuTemp>=85||detail.CpuTemp>=90||detail.Thermal==true;
+                if(frames!=null){
+                    if(recorder?.Sample(basic,detail,frames.Stats,heavy) is string notice)output.Text=notice;
+                    if(detail.Thermal.HasValue)limited=limited==true||detail.Thermal.Value;
+                    if(playing!=null){
+                        try{
+                            using var proc=Process.GetProcessById(playing.Pid);
+                            trend.Enqueue(proc.PrivateMemorySize64);
+                            if(trend.Count>30)trend.Dequeue();
+                            if(trend.Count==30 && trend.Last()-trend.First()>536870912 && trend.Zip(trend.Skip(1),(a,b)=>b>a).Count(b=>b)>=23)
+                                {pressureWarning=true;advice.Text+=" A memória privada do jogo cresceu mais de 512 MiB em 30 amostras. Confira se o crescimento continua.";}
+                        }catch(Exception){}
+                    }
+                    if(dynamicApps.Length>0 && int.TryParse(basic.Cpu.TrimEnd('%'),out int loadPercent) &&
+                        adaptive.Update(loadPercent>=85||detail.Usage>=85||memory?.Low==true,loadPercent<65&&detail.Usage<80)){
+                        try{
+                            GameBoost.AdjustBackground(dynamicApps,adaptive.Busy);
+                            if(adaptive.Busy)affected=affected.Union(dynamicApps.Where(GameBoost.Running).Select(x=>x.Name)).ToArray();
+                            session=usedMode+" · "+title+(adaptive.Busy?" · prioridade reduzida em segundo plano":" · carga normal");
+                            Status();
+                        }catch(Exception ex){dynamicApps=[];output.Text="Ajuste adaptativo pausado · "+ex.Message;}
+                    }
+                    if(frames.Stats.Recent().Count(t=>t>50)>=3){pressureWarning=true;advice.Text+=" Vários quadros acima de 50 ms. Teste um limite de FPS mais baixo.";}
                 }
-                if(!loadedMetrics)live.Text="Lendo contadores do Windows…";
-                var sample=await Task.Run(meter.Read);
-                if(version!=generation || !page.IsVisible)return;
-                loadedMetrics=true;
-                cpu.Text=sample.Cpu;gpu.Text=sample.Gpu;ram.Text=sample.Ram;
-                live.Text="";
-            }
-            catch(Exception ex){live.Text="Leitura indisponível · "+ex.Message;}
+                advice.Foreground=hot?accent:muted;
+                if(hot && data.Hud.Alerts && active && tray?.Visible==true && now>=nextAlert){
+                    tray.ShowBalloonTip(5000,"Temperatura elevada",temperatures,System.Windows.Forms.ToolTipIcon.Warning);
+                    nextAlert=now.AddMinutes(3);
+                }
+                live.Text=detail.CpuTemp==null?"CPU sem sensor de temperatura · requer Libre Hardware Monitor ou Open Hardware Monitor com WMI.":"";
+                if(frames!=null){
+                    static double? Max(double? a,double? b)=>a==null?b:b==null?a:Math.Max(a.Value,b.Value);
+                    cpuPeak=Max(cpuPeak,detail.CpuTemp);gpuPeak=Max(gpuPeak,detail.GpuTemp);
+                    ramPeak=Max(ramPeak,detail.Ram);vramPeak=Max(vramPeak,detail.Vram);
+                    if(int.TryParse(basic.Cpu.TrimEnd('%') ,out var c)){cpuSum+=c;cpuSamples++;}
+                    if(int.TryParse(basic.Gpu.TrimEnd('%') ,out var g)){gpuSum+=g;gpuSamples++;}
+                    UpdateCapture();
+                }
+                warningActive=hot||pressureWarning;
+                string load=string.Join("    ",usage);
+                brief=string.Join("    ",new[]{load,basic.Ram.Length>0?"RAM "+basic.Ram:null,frames?.Summary(true),temperatures}.Where(x=>!string.IsNullOrEmpty(x)));
+                full=load+"    RAM "+basic.Ram+"\n"+sensorText.Text+(frames==null?"":"\n"+frameText.Text);
+                hudLines=[frames==null?"Aguardando partida":frames.Summary(true) is {Length:>0} summary?summary:"FPS indisponível",brief,full];
+                hudWarning=warningActive?advice.Text:"";
+                hudTimes=hud!=null?frames?.Stats.Recent()??[]:[];
+                DisplayReadings();
+            }catch(Exception ex){live.Visibility=Visibility.Visible;live.Text="Leitura indisponível · "+ex.Message;}
             finally{reading=false;nextRead=DateTime.UtcNow.AddSeconds(2);}
         };
     }

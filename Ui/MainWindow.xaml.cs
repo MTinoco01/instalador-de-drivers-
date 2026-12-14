@@ -36,6 +36,9 @@ public partial class MainWindow : Window
     {
         timer.Stop(); try { if(ownsBoost)GameBoost.End(); } catch { MessageBox.Show("Restaure o Game Boost na próxima abertura."); }
         stop.Cancel();
+        finishRecord?.Invoke();
+        ShowHud(false);
+        tray?.Dispose();
         selectedWatch?.Dispose();
         // A leitura de revisão também usa SafeHandle. O scan encerra ao observar cancelamento.
         if (!running) watch?.Dispose();
@@ -46,7 +49,7 @@ public partial class MainWindow : Window
         ulong revision=watch?.Revision() ?? 0;
         ulong targeted=selectedWatch?.Revision() ?? 0;
         if (revision!=seen || targeted!=selectedSeen) { seen=revision; selectedSeen=targeted; pending=true; earliest=DateTime.UtcNow.AddSeconds(1); }
-        if (current!=null && !scanning && prefs.AutoScan && !running && (DateTime.UtcNow>=next || (pending && DateTime.UtcNow>=earliest))) await Refresh(false);
+        if (IsVisible && WindowState!=WindowState.Minimized && !ownsBoost && current!=null && !scanning && prefs.AutoScan && !running && (DateTime.UtcNow>=next || (pending && DateTime.UtcNow>=earliest))) await Refresh(false);
     }
     async void RefreshClick(object sender,RoutedEventArgs e) => await Refresh(false);
     async Task Refresh(bool first)

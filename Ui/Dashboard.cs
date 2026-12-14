@@ -14,7 +14,7 @@ public partial class MainWindow
         var icons=new Dictionary<string,string>{
             ["Início"]="\uE80F",["Dispositivos"]="\uE772",["Atualizações"]="\uE895",
             ["Resultados"]="\uE9D5",["Fontes"]="\uE8B7",
-            ["Backups"]="\uE777",["Diagnóstico"]="\uE90F",["Game Boost"]="\uE7FC",["Configurações"]="\uE713"};
+            ["Backups"]="\uE777",["Diagnóstico"]="\uE90F",["Game Boost"]="\uE7FC",["Saúde"]="\uEB51",["Configurações"]="\uE713"};
         foreach(TabItem tab in Pages.Items)
         {
             var name=tab.Header.ToString()!;
@@ -33,6 +33,7 @@ public partial class MainWindow
                 output.Text=GameBoost.Pending?"Use Restaurar sessão para desfazer os ajustes.":"Desempenho aplica o plano Alto desempenho e pode aumentar o consumo de energia.";
                 return;
             }
+            if(Pages.SelectedItem is TabItem {Header:"Saúde"}){output.Text="Use Verificar saúde ou calcule uma prévia de limpeza.";return;}
             if(Pages.SelectedItem!=Home && current==null && !scanning && !running)await Refresh(true);
         };
     }

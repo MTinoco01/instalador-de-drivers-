@@ -213,4 +213,56 @@ Dispositivos sem pacote OEM exportável, incluindo muitos casos de código 28, p
 
 ### Utilitários
 
-O diagnóstico resume adaptadores, áudio, vídeo e runtimes registrados. A inspeção PE lê importações normais e tardias sem executar o jogo. Uma DLL não localizada nas pastas consultadas pode ser resolvida pelo Windows de outra forma. Game Boost reduz a prioridade de um aplicativo escolhido da sessão e guarda PID, horário e prioridade para desfazer. Após encerramento inesperado, use Restaurar prioridade. A remoção de instância ausente é individual e protegida pelas mesmas exigências de recuperação.
+O diagnóstico resume adaptadores, áudio, vídeo e runtimes registrados. A inspeção PE lê importações normais e tardias sem executar o jogo. Uma DLL não localizada nas pastas consultadas pode ser resolvida pelo Windows de outra forma. A remoção de instância ausente é individual e protegida pelas mesmas exigências de recuperação.
+
+## Game Booster
+
+Abra o ícone do controle. Selecione um jogo aberto ou use Desempenho para esperar o próximo jogo reconhecido. O perfil Leve atua somente nos aplicativos marcados. Equilibrado prioriza o jogo. Econômico e Desempenho dependem de planos disponíveis no Windows. Extremo inclui os aplicativos sugeridos. Inteligente avalia bateria, ocupação da CPU e memória na ativação. Personalizado permite selecionar prioridade e energia. Só medir registra a partida sem mudar o sistema.
+
+### Biblioteca e automação
+
+A busca lê os manifestos da Steam e Epic e pastas padrão de XboxGames, GOG Games e Riot Games. Use Adicionar EXE para outros jogos ou para distinguir o jogo do inicializador. Um cadastro manual tem preferência sobre a pasta. Escolha um jogo, ajuste o perfil, marque a ativação automática se desejar e use Salvar perfil. O programa precisa continuar aberto, inclusive na bandeja. A detecção procura janelas com prioridade normal e acesso permitido na sessão atual. O perfil automático restaura os ajustes quando a janela monitorada encerra. Após um encerramento inesperado, use Restaurar sessão na mesma prévia.
+
+A opção de silenciar notificações altera a preferência de notificações do usuário durante a sessão. A aplicação imediata depende do Windows. Não silencia chamadas e sons internos dos jogos. Fechar janelas, parar o Docker Desktop e desligar o WSL são comandos manuais independentes. Salve seu trabalho antes. O controle de inicialização abrange entradas Run do usuário e persiste após o jogo.
+
+### Medições e limites
+
+O painel flutuante é uma janela sobreposta, destinada a jogos em janela ou sem bordas. Não injeta código no jogo. O programa lê o uso do sistema e consulta a primeira GPU NVIDIA diretamente pela NVML, com nvidia-smi como alternativa. Para temperatura da CPU, procure manter aberto um monitor compatível com WMI, como Libre Hardware Monitor, antes de iniciar o programa. Alertas aparecem a partir de 90 °C na CPU ou 85 °C na GPU. São referências de monitoramento.
+
+O FPS tenta primeiro o PresentMon com saída CSV v1. Se o FPS não aparecer durante uma partida, clique em **Autorizar FPS** no Game Booster. O Windows pede autorização para FpsWorker.exe, o auxiliar nativo de captura. A interface continua sem privilégios administrativos. O auxiliar verifica o PID e a hora de início do jogo, lê eventos de apresentação DXGI ou Direct3D 9 e envia apenas os intervalos entre apresentações ao aplicativo. Essa métrica estima a taxa de apresentação do jogo, que pode diferir da taxa exibida no monitor. Jogos com outras APIs podem não emitir esses eventos. O auxiliar encerra com o jogo ou ao restaurar a sessão ou sair do programa. A autorização não altera os grupos da conta. Se a permissão for recusada, a otimização permanece ativa. Se não houver dados, use Analisar CSV do PresentMon no histórico. O importador considera o primeiro processo e cadeia de apresentação com quadros válidos. Para FPS médio, o programa divide mil pelo tempo médio de quadro em milissegundos. O 1% low usa a média do 1% de quadros mais lentos, a partir de cem amostras. O frametime ao vivo considera até 120 quadros recentes. Compare partidas com o mesmo jogo, fase, resolução e qualidade gráfica. O histórico compara a última sessão do tipo oposto quando ambas têm FPS. Perfis e histórico ficam no arquivo games.json na pasta de dados da versão utilizada.
+
+O teste de rede envia até 20 solicitações ICMP ao destino escolhido. O jitter é a média das diferenças absolutas entre respostas sucessivas. As taxas de tráfego são agregadas nas interfaces com gateway. Aplicativos conectados mostra contagens TCP IPv4. Para bytes por processo, use Tráfego por processo e abra Rede no Monitor de Recursos.
+
+### Painel, perfil Inteligente e benchmark
+
+Ctrl + Alt + F8 alterna o painel com o programa aberto. Em Painel em jogo, escolha conteúdo, canto do monitor principal, tamanho, cor, opacidade e gráfico. A detecção de tela inteira usa as dimensões da janela em primeiro plano e não distingue tela exclusiva de janela sem bordas.
+
+O perfil Inteligente reduz temporariamente a prioridade dos aplicativos sugeridos após três leituras seguidas sob pressão e a restaura após seis leituras de recuperação. Os aplicativos marcados manualmente seguem a escolha da sessão. O alerta de crescimento da memória privada mostra uma tendência e não confirma vazamento.
+
+Grave o mesmo trecho com Só medir e com o perfil escolhido. Compare no Benchmark. A contagem de quadros acima de 50 ms por minuto usa a duração da sessão inteira. Se a captura começar tarde, a taxa pode ser subestimada. Para preservar o histórico, encerre a sessão e feche a prévia antes de gerar outra. A compilação de prévia copia games.json da versão anterior, sem importar uma sessão ativa.
+
+### Saúde e limpeza
+
+Verificar saúde consulta o Windows e os sensores disponíveis. O aviso de espaço aparece abaixo de 10 GiB livres. Ver consumo por aplicativo agrupa por nome e mede uma amostra curta de CPU e memória residente.
+
+Feche o aplicativo correspondente antes de calcular o espaço de uma categoria. Confirme apenas após revisar a lista. A limpeza exclui permanentemente os arquivos da prévia que ainda correspondem à verificação de tamanho e data. Cada consulta examina até 50 mil arquivos, com até seis níveis de subpastas para caches. Downloads é apenas para consulta. Apagar shaders pode causar travamentos temporários durante a recompilação.
+
+### Central de jogos e análise da sessão
+
+Na Central de jogos, escolha um título, defina uma capa local se desejar e use Jogar com Boost. O perfil salvo tem prioridade sobre o perfil da tela. Para jogos identificados pela pasta, escolha o executável real. O Booster aguarda essa janela por até dois minutos. Para jogos que exigem um inicializador próprio, abra pela loja com o perfil automático ativado. Favoritos aparecem primeiro. O tempo registrado soma as sessões mantidas no histórico local, limitado a 150 registros. O programa procura novas instalações a cada dois minutos enquanto esta página estiver aberta e o Booster estiver inativo.
+
+Competitivo usa Alto desempenho e reduz a prioridade das janelas sugeridas. Nos perfis que ativam Alto desempenho, três leituras seguidas com temperatura elevada ou limitação térmica da GPU acionam Equilibrado. O retorno exige 15 leituras abaixo de 82 °C na CPU e 77 °C na GPU, com os sensores que motivaram a troca disponíveis. Uma troca manual de plano interrompe o ajuste. O programa não modifica tensão, curva das ventoinhas nem limites do firmware.
+
+Expanda uma partida no Histórico para ler as recomendações locais, ver até 180 amostras e conferir os seis intervalos com mais quadros acima de 50 ms. O diagnóstico usa heurísticas e pode incluir telas de carregamento. CPU, GPU, RAM e disco são medições do sistema. O indicador de segundo plano agrega processos por nome a cada seis segundos. O pico de potência é da GPU monitorada. Os extremos de FPS são instantâneos, calculados por quadro. O 0,1% low usa mil dividido pela média dos tempos do milésimo mais lento da captura e exige pelo menos mil quadros.
+
+### Rede e manutenção
+
+O monitor contínuo usa as últimas 60 amostras do destino escolhido. O histórico local guarda 30 resultados e mostra os cinco mais recentes. O teste DNS consulta o resolvedor configurado. A ação de QoS pede autorização do Windows para solicitar uma política DSCP 46 temporária no ActiveStore para o executável da partida. O auxiliar acompanha o processo e remove a política ao encerrar a sessão normalmente. A rede pode ignorar a marcação. O controle de downloads lista transferências BITS do usuário. Retome manualmente as transferências pausadas.
+
+A análise de pastas é somente leitura. A comparação de duplicados verifica o SHA-256 de arquivos de mesmo tamanho a partir de 1 MiB, com orçamento de leitura de 8 GiB. A revisão semanal opcional exige o aplicativo aberto e avisa quando chega a hora de revisar os temporários. A exclusão sempre exige confirmação. A lista de jogos sem uso recente considera apenas o histórico capturado pelo programa.
+
+Em Configurações, a inicialização na bandeja fica vinculada à versão selecionada. Ao trocar de prévia, habilite novamente na nova versão. A importação de perfis depende da detecção prévia dos jogos e mantém a ativação automática desativada nos itens importados. O registro de falhas das operações fica em erros.log na pasta de dados.
+
+### Distribuição MSIX
+
+Empacotar.ps1 usa o SDK Windows 10.0.26100.0 e a publicação nativa validada. O parâmetro -Preview usa a prévia atual. Sem certificado, o pacote gerado serve apenas para validar a montagem. Para distribuição, informe -Version com quatro componentes, -Certificate com a impressão digital do certificado de assinatura de código do usuário e -BaseUri com o endereço HTTPS da pasta de publicação terminado em barra. Após verificar a assinatura, o script gera o arquivo GameBooster.appinstaller para checar atualizações na abertura em intervalos de 24 horas. Publique ambos no mesmo endereço, mantenha a identidade do editor e incremente a versão a cada lançamento. A instalação exige o runtime .NET Desktop 10. A remoção do MSIX usa Aplicativos instalados do Windows. A instalação do auxiliar privilegiado para drivers continua separada.
