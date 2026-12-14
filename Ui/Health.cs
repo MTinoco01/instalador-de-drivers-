@@ -126,15 +126,22 @@ public partial class MainWindow
     void HealthPage()
     {
         var p=Page("Saúde","Saúde do PC","Confira memória, discos, bateria e falhas recentes. Recursos sem suporte aparecem como indisponíveis.");
-        var report=Add(p,new TextBlock{TextWrapping=TextWrapping.Wrap,LineHeight=23});
         var checks=Bar(p);
+        var report=Add(p,new TextBlock{TextWrapping=TextWrapping.Wrap,LineHeight=23});
         ButtonFor(checks,"Verificar saúde",async ()=>{
             report.Text="Consultando o Windows…";
             report.Text=await Task.Run(HealthReport);
             return "Diagnóstico concluído sem alterar o sistema.";
         });
+        ButtonFor(checks,"Gerar diagnóstico",async ()=>{
+            if(current==null && !running)await Refresh(true);
+            if(current is not Snapshot snapshot)return running?"Aguarde a leitura dos dispositivos.":Status.Text;
+            var screen=$"Tela principal · {SystemParameters.PrimaryScreenWidth:N0} × {SystemParameters.PrimaryScreenHeight:N0} unidades lógicas";
+            report.Text=screen+"\n"+await Task.Run(()=>Diagnostics.Report(snapshot));
+            return "Diagnóstico concluído. Use Exportar relatório para salvar.";
+        });
         Local(checks,"Exportar relatório",()=>{
-            if(string.IsNullOrWhiteSpace(report.Text)||report.Text=="Consultando o Windows.")return "Verifique a saúde primeiro.";
+            if(string.IsNullOrWhiteSpace(report.Text)||report.Text=="Consultando o Windows.")return "Verifique a saúde ou gere um diagnóstico primeiro.";
             var save=new SaveFileDialog{Filter="Texto|*.txt",FileName="Hardware-MTinoco01.txt"};
             if(save.ShowDialog()!=true)return "Cancelado.";
             File.WriteAllText(save.FileName,"MTinoco01    "+DateTime.Now.ToString("g")+"\n"+report.Text);

@@ -2,34 +2,32 @@
 
 ## Comece pelo SCAN
 
-[Ver tela inicial](docs/interface/inicio.png) · [Ver resultado local](docs/interface/resultado.png) · [Ver exemplo com ofertas simuladas](docs/interface/oferta-teste.png)
+Abra **Abrir.cmd** e clique em **SCAN**. A lista reúne as fontes por dispositivo e mostra **Instalada**, **Mais recente** e a ação na mesma linha. As atualizações aparecem primeiro. O campo **Buscar** aceita nome, identificador da instância, fornecedor e versão. **Novo scan** repete a busca.
 
-O campo **Buscar** filtra por nome, identificador, fornecedor ou versão. A lista ao lado separa versões mais recentes, ofertas para revisar e problemas do Windows. O título conta cada dispositivo uma vez, mesmo quando duas fontes oferecem pacotes para ele. O contador de ofertas inclui as alternativas de ambas as fontes.
+- **Atualizar** aparece para versões superiores com ID de hardware exato, fornecedor correspondente e sem indicação de data anterior. A edição protegida confere o pacote antes de pedir autorização administrativa. A prévia não instala drivers e oferece acesso às atualizações opcionais do Windows para ofertas do Windows Update.
+- **Verificar** pede confirmação para baixar e analisar um pacote cujo título não basta para confirmar a compatibilidade. Se houver uma versão aplicável, a lista é atualizada para nova conferência.
+- **Detalhes** informa o resultado do dispositivo ou explica uma correspondência local que exige revisão. **Sem oferta** significa que a busca não identificou versão mais recente nas fontes consultadas. Uma busca parcial pode deixar ofertas de fora.
 
-Abra **Abrir.cmd** e clique no círculo **SCAN**. A tela inicial usa o inventário do Windows, o catálogo desta edição e o cache local do Windows Update. Para consultar a fonte online configurada no Windows, marque a opção antes de iniciar. A leitura não instala drivers. Ao abrir outras áreas antes do primeiro scan, o aplicativo pode ler o inventário necessário para essas telas.
-
-O resumo separa ofertas e problemas PnP. **Comparar** abre a alternativa do catálogo em Resultados. **Ver oferta** mostra os dados do Windows Update e a opção de baixar e indexar. **Ver dispositivo** abre o diagnóstico. Um pacote oferecido ainda pode exigir revisão. Uma consulta parcial ou sem ofertas não comprova que todos os drivers estejam atualizados.
-
-Use **Novo scan** para repetir a busca. A prévia tem catálogo próprio. Para incluir pacotes manuais, abra **Fontes**. A cópia administrativa instalada permanece na versão anterior.
+Acesse **Configurações | Ferramentas de drivers** para abrir as consultas individuais, comparar alternativas em **Resultados** ou importar pacotes em **Fontes**. A prévia tem catálogo próprio. A cópia administrativa instalada permanece na versão anterior.
 
 ### Pesquisar na internet por dispositivo
 
-No **Início**, as duas opções são independentes e começam desmarcadas.
+**Pesquisa online** começa marcada. A consulta externa só é iniciada ao clicar em **SCAN** ou **Novo scan**. Desmarque para limitar a busca ao inventário, aos pacotes e aos caches locais.
 
 - **Windows Update online** consulta as ofertas do serviço configurado no Windows. Sem essa opção, o programa consulta o cache do Windows.
 - **Catálogo Microsoft por dispositivo** envia à Microsoft o primeiro ID de hardware válido de cada dispositivo presente. IDs repetidos geram uma única consulta. A busca lê a primeira página por ID. Para consultar IDs adicionais ou forçar uma atualização, abra **Catálogo Microsoft** no resumo.
 - As respostas bem-sucedidas, inclusive as vazias, ficam em `Dados\ConsultasMicrosoft` por até 24 horas na prévia. A consulta local pode reaproveitá-las. Falhas e consultas interrompidas ficam separadas de uma resposta vazia. Após três falhas consecutivas, a pesquisa em lote pausa.
 
-Em **Ver pacotes**, escolha uma alternativa e use **Baixar CAB e indexar**. Para uma oferta do Windows Update, use **Ver oferta** e **Baixar e indexar**. Após confirmação, o aplicativo importa o pacote e abre a comparação dos alvos encontrados para aquele dispositivo. Confira os motivos em **Resultados** e repita o SCAN para atualizar o resumo.
+Em **Configurações | Ferramentas de drivers**, abra **Catálogo Microsoft** ou **Windows Update** para consultar outras ofertas e indexar uma alternativa manualmente.
 
 Uma ocorrência no site é uma pista. A comparação local usa o INF, os identificadores, a arquitetura, a versão do Windows, as restrições OEM e as revogações disponíveis. Um candidato ainda precisa das verificações de assinatura e backup antes da instalação. O programa não espelha todo o catálogo nem consulta agregadores comerciais. O formato do site pode mudar.
 ### Consulta multifonte
 
-No SCAN, marque **Consultar fabricantes online** para buscar metadados em paralelo com a consulta ao Windows Update. Em **Fontes → Fabricantes**, a consulta pode ser executada separadamente. A detecção usa os IDs do inventário, o fabricante e modelo do computador e o modelo da CPU. A consulta externa usa páginas de produto ou códigos de modelo e sistema, sem enviar número de série ou identificador da instância.
+Com **Pesquisa online** marcada, a busca de metadados dos fabricantes ocorre em paralelo com o Windows Update e o Catálogo Microsoft. Em **Fontes | Fabricantes**, a consulta pode ser executada separadamente. A detecção usa os IDs do inventário, o fabricante e modelo do computador e o modelo da CPU. A consulta externa usa páginas de produto ou códigos de modelo e sistema, sem enviar número de série ou identificador da instância.
 
 - Acer Nitro AN515-43 e AMD Ryzen 7 3750H usam as páginas específicas desses modelos. NVIDIA GeForce usa a relação de produtos e exige um identificador único para o nome da GPU. Outros modelos e marcas podem apresentar somente um atalho de suporte.
 - O cache local em Fabricantes vale 24 horas. Uma falha mantém os dados anteriores com a data da consulta. Referências offline são exemplos reais de versões publicadas, sem garantia de serem as mais recentes. A lista da Acer pode incluir componentes de outras configurações do mesmo modelo.
-- O filtro Fabricantes separa essas referências das ofertas verificadas pelo INF. Versões comerciais de software e versões de drivers no Windows podem usar numerações diferentes.
+- As referências dos fabricantes ficam em **Fontes**. Versões comerciais de software e versões de drivers no Windows podem usar numerações diferentes.
 - Para ZIPs identificados no domínio oficial de downloads da Acer, a opção de baixar e comparar usa o extrator isolado e o catálogo local. Nenhum instalador de fabricante é executado. Para AMD e NVIDIA, confira os dados no portal oficial. O SCAN nunca instala drivers.
 - Origem das referências de 13/12/2026 — [Acer](https://www.acer.com/us-en/support/product-support/Nitro%20AN515-43/), [AMD](https://www.amd.com/pt/support/downloads/drivers.html/processors/ryzen/ryzen-3000-series/amd-ryzen-7-3750h.html) e [NVIDIA](https://www.nvidia.com/download/driverResults.aspx/282413/en-us/1000/).
 
@@ -280,3 +278,11 @@ Na Central, selecione a meta de 60, 90, 120 ou 144 FPS. As capas da Steam usam o
 Em Aplicativos e Windows, o diagnóstico mostra potenciais sobreposições, Modo de Jogo e margem de memória. A pausa do OneDrive é manual na bandeja. Para suspender uma janela compatível, marque antes de ativar e confirme a suspensão durante a sessão. Essa opção é limitada aos navegadores listados no aplicativo, Spotify e VLC. O auxiliar solicita a retomada ao restaurar, ao fechar a conexão com o Booster ou após 15 minutos. Evite suspender chamadas ou transferências. Não encerre à força o auxiliar de pausa.
 
 A tela inicial exibe indicadores de CPU, GPU e RAM e pausa as leituras quando está oculta. Configurações permite escolher a cor de destaque. Modo flutuante mostra o resumo e envia a janela principal à bandeja. Clique duas vezes no ícone para voltar.
+
+### Overlay integrado ao Game Booster
+
+Use **Abrir overlay** no Game Booster ou **Ctrl + Alt + G** com o aplicativo em execução. O atalho funciona também na bandeja. Os ícones da barra mostram ou ocultam Desempenho, Game Booster, Áudio, Rede, Segundo plano e Ajustes. Arraste pelo título e clique no alfinete para manter um resumo visível. **Esc** ou o mesmo atalho recolhe a barra. Os resumos deixam passar os cliques para o jogo. A seta circular restaura a disposição inicial. **Ctrl + Alt + F8** alterna o painel compacto e fecha a barra completa.
+
+A posição, a visibilidade e a fixação ficam no games.json por jogo. Fora de uma partida reconhecida, o programa usa o layout padrão. Para iniciar com os resumos, marque **Mostrar painéis fixados ao iniciar o jogo** e salve o perfil. Se não houver painel fixado, o programa usa o resumo compacto. A janela completa só se abre por comando do usuário. Prefira jogos em janela ou sem bordas. O modo de tela cheia exclusiva pode ocultar o overlay.
+
+No painel Game Booster, escolha a janela e o perfil antes de ativar. Para trocar o perfil ativo, restaure a sessão e ative o novo perfil. O gráfico usa até 120 intervalos reais entre quadros. A disponibilidade de FPS depende da captura. O mixer usa a saída de áudio padrão do Windows. Use Atualizar mixer quando um aplicativo começar a tocar ou a saída mudar. O resumo fixado de áudio mostra o volume da saída padrão. O controle de rede compartilha o teste do Game Booster e só envia solicitações de ping quando iniciado manualmente. O destino medido é o informado no campo de rede.

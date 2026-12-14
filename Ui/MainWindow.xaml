@@ -11,7 +11,7 @@
    <StackPanel Margin="24,16,24,4">
     <Grid x:Name="Overview" MaxWidth="910" Margin="0,0,0,10"/>
     <TextBlock x:Name="Welcome" Text="Verifique os drivers do seu PC" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="30" Margin="0,10,0,8"/>
-    <TextBlock x:Name="ScanHint" Text="Encontre atualizações e dispositivos que precisam de atenção." Foreground="#BCB9C2" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+    <TextBlock x:Name="ScanHint" Text="Compare a versão instalada com a mais recente encontrada para cada dispositivo." Foreground="#BCB9C2" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
    </StackPanel>
    <Viewbox Grid.Row="1" MaxWidth="400" MaxHeight="400" Margin="8">
     <Button x:Name="ScanButton" Width="360" Height="360" Click="RunScan" AutomationProperties.Name="Iniciar scan">
@@ -40,52 +40,87 @@
        <Trigger Property="IsEnabled" Value="False"><Trigger.EnterActions><BeginStoryboard x:Name="spin"><Storyboard><DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="-90" To="270" Duration="0:0:3" RepeatBehavior="Forever"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><RemoveStoryboard BeginStoryboardName="spin"/></Trigger.ExitActions></Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate></Button.Template>
-     <TextBlock x:Name="ScanLabel" Text="Iniciar" FontSize="43" FontWeight="Light" Foreground="White"/>
+     <TextBlock x:Name="ScanLabel" Text="SCAN" FontSize="43" FontWeight="Light" Foreground="White"/>
     </Button>
    </Viewbox>
    <StackPanel Grid.Row="2" Margin="24,0,24,14">
-    <CheckBox x:Name="Online" Content="Consultar o Windows Update online nesta varredura" HorizontalAlignment="Center"/>
-    <CheckBox x:Name="WebCatalog" HorizontalAlignment="Center" Margin="0,5,0,0" Content="Pesquisar também no Catálogo Microsoft por dispositivo"/>
-    <CheckBox x:Name="VendorOnline" HorizontalAlignment="Center" Margin="0,5,0,0" Content="Consultar fabricantes online (Acer, AMD e NVIDIA)"/>
-    <TextBlock Text="A Microsoft recebe IDs de hardware. Fabricantes recebem consultas por modelo ou produto e sistema. Sem seleção, a busca é local." TextAlignment="Center" TextWrapping="Wrap" Foreground="#C2BEC8" FontSize="13" Margin="0,8,0,0"/>
-    <TextBlock Text="O SCAN não baixa pacotes nem instala drivers." TextAlignment="Center" Foreground="#ABA7B1" FontSize="13" Margin="0,4,0,0"/>
-    <Button x:Name="StopWaiting" Visibility="Collapsed" Content="Parar de esperar pelo Windows Update" Click="StopSearch" Margin="0,10,0,0"/>
+    <CheckBox x:Name="Online" IsChecked="True" Content="Pesquisa online" HorizontalAlignment="Center"/>
+    <TextBlock Text="A Microsoft recebe IDs de hardware e os fabricantes recebem consultas por modelo e sistema. Desmarque para buscar só neste PC." TextAlignment="Center" TextWrapping="Wrap" Foreground="#C2BEC8" FontSize="13" Margin="0,8,0,0"/>
+    <TextBlock Text="O SCAN não instala drivers." TextAlignment="Center" Foreground="#ABA7B1" FontSize="13" Margin="0,4,0,0"/>
    </StackPanel>
   </Grid>
-  <ScrollViewer x:Name="Dashboard" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><DockPanel Margin="30,28">
+  <DockPanel x:Name="Dashboard" Visibility="Collapsed" Margin="24,22,24,12">
    <StackPanel DockPanel.Dock="Top">
-    <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Novo scan" Click="ResetScan" VerticalAlignment="Center"/>
-     <StackPanel><TextBlock Text="RESULTADO DO SCAN" Foreground="#F07882" FontWeight="SemiBold" FontSize="12"/><TextBlock x:Name="ResultTitle" FontSize="26" FontWeight="SemiBold" Margin="0,5,0,0" TextWrapping="Wrap"/></StackPanel>
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+      <CheckBox Content="Pesquisa online" IsChecked="{Binding IsChecked,ElementName=Online,Mode=TwoWay}" IsEnabled="{Binding IsEnabled,ElementName=Online}" VerticalAlignment="Center" Margin="0,0,14,0" ToolTip="A Microsoft recebe IDs de hardware e os fabricantes recebem consultas por modelo e sistema."/>
+      <Button x:Name="StopWaiting" Click="StopSearch" Content="Parar busca" Visibility="Collapsed" VerticalAlignment="Center"/>
+      <Button x:Name="Rescan" Style="{StaticResource Primary}" Click="RunScan" Content="Novo scan" VerticalAlignment="Center"/>
+     </StackPanel>
+     <StackPanel>
+      <TextBlock Text="DRIVERS" Foreground="#FF7986" FontWeight="SemiBold" FontSize="12"/>
+      <TextBlock x:Name="ResultTitle" FontSize="25" FontWeight="SemiBold" Margin="0,3,0,0"/>
+     </StackPanel>
     </DockPanel>
-    <TextBlock x:Name="Coverage" Foreground="#BDBAC4" TextWrapping="Wrap" Margin="0,9,0,18"/>
-    <UniformGrid Columns="3">
-     <Border Style="{StaticResource Tile}" Margin="0,0,7,0"><StackPanel><TextBlock Text="Dispositivos presentes"/><TextBlock x:Name="DeviceCount" FontSize="29"/></StackPanel></Border>
-     <Border Style="{StaticResource Tile}" Margin="4,0"><StackPanel><TextBlock Text="Ofertas para conferir"/><TextBlock x:Name="OfferCount" FontSize="29" Foreground="#FF808E"/></StackPanel></Border>
-     <Border Style="{StaticResource Tile}" Margin="7,0,0,0"><StackPanel><TextBlock Text="Com problema"/><TextBlock x:Name="ProblemCount" FontSize="29" Foreground="#FFBD88"/></StackPanel></Border>
-    </UniformGrid>
-    <TextBlock x:Name="ScanNotes" Margin="0,14" TextWrapping="Wrap" Foreground="#CDC8D0"/>
-   </StackPanel>
-   <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-    <Button Content="Todos os dispositivos" Click="GoDevices" Margin="0,0,8,4"/>
-    <Button Content="Windows Update" Click="GoUpdates" Margin="0,0,8,4"/>
-    <Button Content="Catálogo Microsoft" Click="OpenBatch" Margin="0,0,8,4"/>
-    <Button Content="Importar drivers" Click="GoSources" Margin="0,0,8,4"/>
-   </WrapPanel>
-   <StackPanel>
-    <DockPanel Margin="0,0,0,10">
-     <ComboBox x:Name="FindingFilter" DockPanel.Dock="Right" Width="192" Margin="12,0,0,0" SelectedIndex="0" AutomationProperties.Name="Filtrar resultados" SelectionChanged="FilterFindings">
-      <ComboBoxItem>Todos os resultados</ComboBoxItem>
-      <ComboBoxItem>Versões mais recentes</ComboBoxItem>
-      <ComboBoxItem>Para revisar</ComboBoxItem>
-      <ComboBoxItem>Problemas do Windows</ComboBoxItem>
-      <ComboBoxItem>Fabricantes</ComboBoxItem>
+    <TextBlock x:Name="Coverage" Foreground="#BDBAC4" Margin="0,6,0,14" TextWrapping="Wrap"/>
+    <DockPanel Margin="0,0,0,12">
+     <ComboBox x:Name="FindingFilter" DockPanel.Dock="Right" Width="194" Margin="12,0,0,0" SelectedIndex="0" AutomationProperties.Name="Filtrar drivers" SelectionChanged="FilterFindings">
+      <ComboBoxItem>Todos os dispositivos</ComboBoxItem>
+      <ComboBoxItem>Com atualização</ComboBoxItem>
+      <ComboBoxItem>Para verificar</ComboBoxItem>
+      <ComboBoxItem>Com problema</ComboBoxItem>
      </ComboBox>
      <Label Content="_Buscar" Target="{Binding ElementName=FindingSearch}" VerticalAlignment="Center"/>
      <TextBox x:Name="FindingSearch" Padding="8,5" AutomationProperties.Name="Buscar dispositivo, versão ou fornecedor" TextChanged="FilterFindings"/>
     </DockPanel>
-    <StackPanel x:Name="Findings"/>
    </StackPanel>
-  </DockPanel></ScrollViewer></Grid></TabItem><TabItem x:Name="DevicesTab" Header="Dispositivos"><Grid Margin="18">
+   <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+    <TextBlock x:Name="DriverStatus" Text="{Binding Text,ElementName=ScanHint}" TextWrapping="Wrap" MaxHeight="58" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite"/>
+    <Expander Header="Detalhes da busca" Margin="0,4,0,0">
+     <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="ScanNotes" Foreground="#BBBAC2" TextWrapping="Wrap" Margin="4"/></ScrollViewer>
+    </Expander>
+   </StackPanel>
+   <Grid>
+    <DataGrid x:Name="Findings" AutoGenerateColumns="False" IsReadOnly="True" CanUserReorderColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single" RowHeight="62" ColumnHeaderHeight="38">
+     <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader">
+      <Setter Property="Background" Value="#232328"/><Setter Property="Foreground" Value="#D7D6DD"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="8,0"/>
+     </Style></DataGrid.ColumnHeaderStyle>
+     <DataGrid.Columns>
+      <DataGridTemplateColumn Header="Dispositivo" Width="2*" MinWidth="158" SortMemberPath="Device.Name">
+       <DataGridTemplateColumn.CellTemplate><DataTemplate>
+        <StackPanel ToolTip="{Binding Description}">
+         <TextBlock Text="{Binding Device.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+         <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="#B2B1BC" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+       </DataTemplate></DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Instalada" Width="*" MinWidth="160">
+       <DataGridTemplateColumn.CellTemplate><DataTemplate>
+        <TextBlock Text="{Binding Installed}" ToolTip="{Binding Installed}" TextTrimming="CharacterEllipsis"/>
+       </DataTemplate></DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Mais recente" Width="1.1*" MinWidth="166">
+       <DataGridTemplateColumn.CellTemplate><DataTemplate>
+        <StackPanel ToolTip="{Binding Detail}">
+         <TextBlock Text="{Binding Latest}" Foreground="{Binding Accent}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+         <TextBlock Text="{Binding Source}" Foreground="#B2B1BC" FontSize="12" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+       </DataTemplate></DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Ação" Width="132">
+       <DataGridTemplateColumn.CellTemplate><DataTemplate>
+        <Button Content="{Binding Caption}" Click="RowAction" ToolTip="{Binding Detail}" Padding="9,6" HorizontalAlignment="Stretch">
+         <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+          <Style.Triggers><DataTrigger Binding="{Binding CanUpdate}" Value="True"><Setter Property="Background" Value="#C92039"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger></Style.Triggers>
+         </Style></Button.Style>
+        </Button>
+       </DataTemplate></DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+     </DataGrid.Columns>
+    </DataGrid>
+    <TextBlock x:Name="NoDrivers" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#BDBAC4" Text="Nenhum dispositivo com esse filtro." Visibility="Collapsed"/>
+   </Grid>
+  </DockPanel></Grid></TabItem><TabItem x:Name="DevicesTab" Header="Dispositivos"><Grid Margin="18">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
    <RowDefinition Height="*"/><RowDefinition Height="6"/><RowDefinition Height="0.55*"/><RowDefinition Height="Auto"/>

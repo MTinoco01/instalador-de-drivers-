@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MTinoco01 · Painel de jogo | Protótipo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111b25;font:14px "Segoe UI",sans-serif;color:#f4f5f7;overflow:hidden;--accent:#ff7181;--green:#63e5ae}
+canvas,#veil{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}#veil{background:linear-gradient(#07101c7a,#06091812 44%,#080d1b72);transition:opacity .2s}
+button,select{font:inherit;color:inherit;cursor:pointer;border:0;background:none;border-radius:9px;padding:9px 11px;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button:hover{background:#ffffff17}button:focus-visible,select:focus-visible{outline:2px solid white}svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+nav,article,footer{background:rgba(17,20,28,.95);box-shadow:0 16px 44px #02051155;border:1px solid #ffffff20;backdrop-filter:blur(18px)}
+nav,footer{position:fixed;left:50%;transform:translateX(-50%);display:flex;align-items:center;z-index:9999;gap:6px;white-space:nowrap}
+nav{top:3%;border-radius:18px;padding:8px 10px}nav b{font-size:15px;letter-spacing:.2px;display:flex;align-items:center;gap:9px;padding:0 12px 0 5px}
+nav b svg{width:30px;height:30px;color:var(--accent);stroke-width:2.4}
+nav button{height:42px;min-width:43px;border-radius:11px}nav button.active,button.fixed{color:#ff8a97;background:#632b3c99}
+nav button[data-tip]{position:relative}nav button[data-tip]:hover:after{content:attr(data-tip);position:absolute;top:50px;left:50%;transform:translateX(-50%);font-size:12px;padding:7px 11px;border-radius:7px;color:white;background:#10131b}
+.sep{border-left:1px solid #ffffff28;height:26px;margin:0 6px}time{padding:0 8px;font-weight:600}
+article{position:fixed;width:315px;border-radius:17px;overflow:hidden}
+header{display:flex;align-items:center;gap:9px;padding:11px 12px 11px 18px;border-bottom:1px solid #ffffff13;cursor:grab;touch-action:none;user-select:none;font-weight:600}
+header>svg{color:var(--accent)}header span{flex:1}header button{padding:6px;color:#c2c7d2}header button svg{width:16px;height:16px}
+section{padding:17px 19px}small,.muted{font-size:12px;color:#afb9ca}strong{font-size:33px;letter-spacing:-1px;font-weight:600;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.stats{display:flex;justify-content:space-between;align-items:end}.stats b{font-size:17px;display:block;margin-bottom:3px}
+.chart{width:100%;height:58px;border-bottom:1px solid #ffffff14;margin:12px 0 5px;stroke-width:1.8;color:var(--green)}
+.gauge{display:grid;grid-template-columns:40px 1fr 38px 45px;align-items:center;margin-top:14px;gap:9px;font-size:13px}
+.gauge b{text-align:right}.gauge small{text-align:right}.track{height:5px;border-radius:10px;background:#ffffff14;overflow:hidden}.track i{display:block;background:var(--accent);height:100%;border-radius:9px}
+#boost{border-color:#63e5ae77}#boost.off{border-color:#ff718188}#boost.off .power{background:#ff7181;color:#171018}#boost.off .state{color:var(--accent)}
+.state{color:var(--green);font-size:12px;font-weight:600}.power{background:var(--green);color:#03261b;font-weight:650;width:100%;margin-top:13px;padding:11px}
+.power:hover{filter:brightness(1.1)}select{width:100%;background:#282c37;margin-top:7px;padding:10px}
+label{display:block;margin-top:15px;font-size:12px;color:#bdc6d2}label select{color:#fff;font-size:14px}
+.mix+.mix{margin-top:13px}.mix input{display:block;width:100%;margin:6px 0 0;accent-color:var(--accent);height:13px;cursor:pointer}
+.mix button{padding:2px;font-size:13px}.mix svg{width:16px}.mix button[aria-pressed=true]{color:var(--accent);text-decoration:line-through}
+footer{bottom:3%;padding:7px 10px 7px 15px;border-radius:14px;font-size:12px;color:#c4cbd6;gap:13px}footer button{background:#ffffff0c;color:white}kbd{font:12px "Segoe UI";padding:2px 6px;border:1px solid #ffffff33;border-radius:5px}
+#back{position:fixed;right:20px;bottom:18px;background:#0d121dd9}#back,.mini,.play article:not(.pinned),.play nav,.play footer,.play header,.play section,.play #veil,[hidden]{display:none!important}
+.play #back,.play .mini{display:flex!important}.play article{width:max-content;max-width:96%;border:0;border-radius:9px;background:#0b101bcc;pointer-events:none}.mini{padding:9px 13px;font-weight:600;gap:12px;align-items:center;font-size:13px}
+#note{position:fixed;bottom:12%;left:50%;transform:translateX(-50%);padding:10px 16px;background:#11151f;border-radius:10px;z-index:10000;font-size:13px}
+@media(max-width:780px),(max-height:675px){body{overflow:auto;padding:12px}nav,footer{position:sticky;transform:none;left:auto;justify-content:center;flex-wrap:wrap;white-space:normal}nav{top:5px}nav b,.sep,time,footer span{display:none}nav button{min-width:33px;padding:6px}article{position:relative;top:auto!important;left:auto!important;width:min(100%,380px);margin:14px auto}header{cursor:auto}footer{bottom:5px}.play article{margin-left:0}}
+</style>
+<canvas id="scene"></canvas><div id="veil"></div>
+<nav><b id="brand"></b><div class="sep"></div><div id="tools" style="display:flex;gap:4px"></div><div class="sep"></div><time></time><button id="reset" data-tip="Restaurar posição" aria-label="Restaurar posição"></button><button id="leave" data-tip="Voltar ao jogo" aria-label="Voltar ao jogo"></button></nav>
+<main></main>
+<footer><span>Protótipo · Dados simulados</span><div class="sep"></div><span>Arraste pelo título e fixe com o alfinete</span><button id="play">Voltar ao jogo <kbd>Esc</kbd></button></footer>
+<button id="back">Simulação · Abrir painel <kbd>G</kbd></button><div id="note" hidden></div>
+<script>
+const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
+// Paisagem vetorial original que representa a partida.
+function landscape(){
+const c=$('canvas'),ctx=c.getContext('2d');c.width=1920;c.height=1080
+let seed=17;function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
+const sky=ctx.createLinearGradient(0,0,0,820);['#193452','#40688c','#f2ab85','#e1c6ab'].forEach((x,i)=>sky.addColorStop(i/3,x));ctx.fillStyle=sky;ctx.fillRect(0,0,1920,1080)
+function poly(col,pts){ctx.fillStyle=col;ctx.beginPath();pts.forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();ctx.fill()}
+function rect(col,...v){ctx.fillStyle=col;ctx.fillRect(...v)}
+for(let i=0;i<230;i++)rect('#fffffe77',rnd()*1920,rnd()*330,2,2)
+let glow=ctx.createRadialGradient(1060,435,40,1060,435,360);glow.addColorStop(0,'#fff6cd');glow.addColorStop(1,'#ffc17800');rect(glow,0,0,1920,920)
+ctx.fillStyle='#fff2c5';ctx.beginPath();ctx.arc(1060,435,61,0,7);ctx.fill()
+for(let i=0;i<65;i++){let x=rnd()*1920,y=170+rnd()*320;poly('#ffd4b01b',[[x-160,y+8],[x,y],[x+100,y+1],[x+220,y+8]])}
+function tree(x,y,h,col){rect(col,x-h*.009,y-h,h*.018,h);for(let i=0;i<10;i++){let k=h*(.03+i*.012),b=y-h+h*i*.077;poly(col,[[x,b],[x-k,b+h*.23],[x,b+h*.18],[x+k,b+h*.23]])}}
+;['#9f8491','#736f86','#535d78','#364b61','#253b4b','#142b3d','#0b1a28'].forEach((col,i)=>{
+let y=0;const pts=[[0,1080]]
+for(let x=0;x<=1925;x+=5){y=.96*y+(rnd()-.5)*12;let yy=510+i*85-260*Math.abs(x-1000)/1000+Math.sin(x*.012+i*6.8)*53+Math.sin(x*.031+i*2)*15+y
+pts.push([x,yy]);if(i>2&&rnd()<.48)tree(x,yy+6,(rnd()+.26)*Math.pow(i,2.4),col)}
+poly(col,[...pts,[1920,1080]])
+if(i==3){let t='#1a2938';for(let x of [827,905])poly(t,[[x,521],[x+9,521],[x+15,794],[x-10,794]])
+for(let y=525;y<790;y+=69){poly(t,[[827,y],[834,y],[914,y+69],[906,y+69]]);poly(t,[[907,y],[914,y],[828,y+69],[821,y+69]])}
+rect(t,782,516,171,11);rect(t,812,463,112,54);rect(t,832,365,3,90);rect(t,827,380,15,2);poly(t,[[792,466],[867,432],[943,466]]);for(let x=818;x<918;x+=17)rect('#ffbe76',x,471,13,23)
+for(let x=785;x<953;x+=15)rect(t,x,496,3,22);rect(t,782,496,171,3)}
+})
+for(let i=0;i<90;i++){let x=rnd()*1920;tree(x,1110,Math.abs(x-960)*rnd()*.85,'#081622')}
+for(let i=0;i<100000;i++)rect(rnd()>.5?'#0000000a':'#ffffff08',rnd()*1920,rnd()*1080,1.6,1.6)}
+landscape()
+const paths={mark:'M5 19a10 10 0 1 1 14 0M12 13l5-6M11 13h2v2h-2z',perf:'M2 12h5l3-8 4 16 3-8h5',boost:'M14 2 4 14h7l-1 8 10-12h-7z',audio:'M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14',net:'M3 18v2m5-7v7m5-12v12m5-17v17',pin:'m15 3 6 6-3 1-4 5-1 5-9-9 5-1 5-4zM8 16l-6 6',close:'M6 6l12 12M18 6 6 18',reset:'M3 4v6h6M4 9a9 9 0 1 1 1 9',apps:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'}
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'
+$('#brand').innerHTML=icon('mark')+' MTinoco01';$('#reset').innerHTML=icon('reset');$('#leave').innerHTML=icon('close')
+const cards={perf:['Desempenho',0,0],boost:['Game Booster',1,0],audio:['Áudio',1,1],net:['Rede',0,1],apps:['Segundo plano',0,1]}
+let topZ=10,playing=false,active=true,notice
+const notify=txt=>{clearTimeout(notice);$('#note').textContent=txt;$('#note').hidden=false;notice=setTimeout(()=>$('#note').hidden=true,2100)}
+for(const [id,[title]] of Object.entries(cards)){
+let a=document.createElement('article');a.id=id;a.innerHTML='<header>'+icon(id)+'<span>'+title+'</span><button class="pin" title="Fixar durante o jogo" aria-label="Fixar '+title+'">'+icon('pin')+'</button><button class="close" aria-label="Fechar '+title+'">'+icon('close')+'</button></header><section></section><div class="mini"></div>'
+$('main').append(a)
+let b=document.createElement('button');b.innerHTML=icon(id);b.dataset.tip=title;b.setAttribute('aria-label',title);$('#tools').append(b)
+function toggle(show){a.hidden=!show;b.classList.toggle('active',show);b.setAttribute('aria-pressed',show);if(show)a.style.zIndex=++topZ}
+toggle(id!=='apps');b.onclick=()=>{toggle(a.hidden);if(id==='net'||id==='apps'){const other=id==='net'?'apps':'net';if(!a.hidden&&!$('#'+other).hidden)$('#'+other+' .close').click()}}
+a.querySelector('.close').onclick=()=>toggle(false)
+const pin=a.querySelector('.pin');pin.onclick=()=>{let on=a.classList.toggle('pinned');pin.classList.toggle('fixed',on);pin.setAttribute('aria-pressed',on);pin.title=on?'Desafixar':'Fixar durante o jogo';notify(on?'Fixado · '+title:'Desafixado · '+title)}
+if(id==='perf'){pin.click();$('#note').hidden=true}
+const h=a.querySelector('header')
+h.onpointerdown=e=>{if(e.target.closest('button')||getComputedStyle(a).position!=='fixed')return;let dx=e.clientX-a.offsetLeft,dy=e.clientY-a.offsetTop;h.setPointerCapture(e.pointerId);a.style.zIndex=++topZ
+h.onpointermove=e=>place(a,e.clientX-dx,e.clientY-dy);h.onlostpointercapture=()=>h.onpointermove=null}
+}
+const meter=(label,val,color,temp='')=>'<div class="gauge"><span>'+label+'</span><div class="track"><i style="width:'+val+'%;background:'+color+'"></i></div><b>'+val+'%</b><small>'+temp+'</small></div>'
+$('#perf section').innerHTML='<div class="stats"><div><strong id="fps">72</strong> FPS</div><div><b>56 FPS</b><small>1% low</small></div><div><b>13,9 ms</b><small>Por quadro</small></div></div><svg class="chart" viewBox="0 0 275 56" preserveAspectRatio="none"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#63e5ae" stop-opacity=".25"/><stop offset="1" stop-color="#63e5ae" stop-opacity="0"/></linearGradient></defs><path id="fill" stroke="none" fill="url(#fade)"/><path id="curve"/></svg><div class="row"><small>Últimos 60 s</small><small>Agora</small></div>'+meter('CPU',48,'#86bafa','68 °C')+meter('GPU',92,'#69ddaf','76 °C')+meter('RAM',66,'#c1a4f6','10 GB')
+$('#boost section').innerHTML='<div class="row"><b>Sessão de jogo</b><span class="state"></span></div><label>Perfil da sessão<select id="profile"><option>Inteligente</option><option>Competitivo</option><option>Desempenho</option><option>Equilibrado</option></select></label><button class="power"></button>'
+function boost(){let state=active?'Ativo':'Desativado';$('#boost').classList.toggle('off',!active);$('.state').textContent='● '+state;$('.power').textContent=active?'Restaurar sessão':'Ativar Boost';$('#boost .mini').textContent='Boost · '+(active?$('#profile').value:state)}
+$('.power').onclick=()=>{active=!active;boost()};$('#profile').onchange=boost;boost()
+$('#audio section').innerHTML=['Jogo','Discord','Spotify'].map((s,i)=>'<div class="mix"><div class="row"><button aria-pressed="false">'+icon('audio')+s+'</button><small></small></div><input type="range" aria-label="'+s+'" value="'+[85,60,22][i]+'"></div>').join('')
+for(const mix of all('.mix')){const r=mix.querySelector('input'),b=mix.querySelector('button');let previous=r.value
+r.oninput=()=>{mix.querySelector('small').textContent=r.value+'%';b.setAttribute('aria-pressed',r.value==0);$('#audio .mini').textContent=all('.mix input').map((x,i)=>['Jogo','Discord','Spotify'][i]+' '+x.value+'%').join(' · ')}
+b.onclick=()=>{if(+r.value){previous=r.value;r.value=0}else r.value=previous||60;r.oninput()};r.oninput()}
+$('#net section').innerHTML='<div class="stats"><div><strong>24</strong> ms</div><div><b>3 ms</b><small>Jitter</small></div><div><b>0%</b><small>Perda</small></div></div><div style="margin-top:14px" class="row"><small>Destino de teste</small><span class="state">1.1.1.1</span></div>'
+$('#net .mini').textContent='24 ms  ·  0% de perda'
+$('#apps section').innerHTML='<small>Maior consumo de RAM</small>'+meter('Code',32,'#fbba79','1,3 GB')+meter('Edge',21,'#fbba79','850 MB')+meter('Spotify',12,'#fbba79','420 MB')
+$('#apps .mini').textContent='Code · 1,3 GB'
+function place(a,x,y){a.style.left=Math.max(8,Math.min(innerWidth-323,x))+'px';a.style.top=Math.max(84,Math.min(innerHeight-a.offsetHeight-76,y))+'px'}
+function layout(){for(const [id,[,right,lower]] of Object.entries(cards))place($('#'+id),right?innerWidth*.96-315:innerWidth*.04,Math.max(92,innerHeight*.16)+(lower?(right?250:329):0))}
+layout();window.onresize=layout;$('#reset').onclick=layout
+function toggleGame(){playing=!playing;document.body.classList.toggle('play',playing);$('#note').hidden=true}
+$('#leave').onclick=$('#play').onclick=$('#back').onclick=toggleGame
+onkeydown=e=>{if(e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;if(e.key.toLowerCase()==='g'||e.key==='Escape'&&!playing)toggleGame()}
+let points=Array.from({length:60},(_,i)=>i===23?49:12+Math.random()*11)
+function tick(){let n=Math.round(68+Math.random()*8);$('#fps').textContent=n;$('#perf .stats div:last-child b').textContent=(1000/n).toFixed(1).replace('.',',')+' ms';$('#perf .mini').textContent=n+' FPS   ·   GPU 76 °C   ·   CPU 48%';points.push(12+(76-n)*1.6);points.shift();let line=points.map((y,i)=>(i?'L':'M')+i*275/59+' '+y).join(' ');$('#curve').setAttribute('d',line);$('#fill').setAttribute('d',line+' L275 56 L0 56 Z');$('time').textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
+tick();setInterval(tick,1000)
+</script></html>

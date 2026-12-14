@@ -162,7 +162,7 @@ public partial class MainWindow
         var priority=Add(custom,new CheckBox{Content="Priorizar o jogo",IsChecked=true});
         var power=Add(custom,new CheckBox{Content="Usar plano Alto desempenho"});
         var quiet=Add(settings,new CheckBox{Content="Silenciar notificações do Windows"});
-        var overlay=Add(settings,new CheckBox{Content="Painel sobre o jogo (janela sem bordas)"});
+        var overlay=Add(settings,new CheckBox{Content="Mostrar painéis fixados ao iniciar o jogo",ToolTip="Usa o painel compacto quando não houver painéis fixados."});
         var auto=Add(settings,new CheckBox{Content="Restaurar ao fechar o jogo",IsChecked=true});
         LabelLine(settings,"Jogo aberto");
         var target=Add(settings,new ComboBox());
@@ -267,12 +267,13 @@ public partial class MainWindow
             RenderHud();
         }
         DisplayReadings();
+        Local(utilities,"Abrir overlay",()=>{toggleBar?.Invoke();return "Ctrl + Alt + G para alternar o overlay. Esc mantém os painéis fixados.";});
         Local(utilities,"Minimizar na bandeja",()=>{ToTray();return "Clique duas vezes no ícone para voltar.";});
         Local(utilities,"Modo flutuante",()=>{
-            compactFloat=true;ShowHud(true);RenderHud();ToTray();
+            gameBar?.Close();compactFloat=true;ShowHud(true);RenderHud();ToTray();
             return "Clique duas vezes na bandeja para voltar.";
         });
-        Local(utilities,"Alternar painel",()=>{ShowHud(hud==null);return "Painel para jogos em janela ou sem bordas.";});
+        Local(utilities,"Painel compacto",()=>{gameBar?.Close();ShowHud(hud==null);return "Painel para jogos em janela ou sem bordas.";});
         StackPanel Drawer(string title)
         {
             var content=new StackPanel();
@@ -539,11 +540,12 @@ public partial class MainWindow
             }catch(OperationCanceledException){}catch(Exception ex){LogFailure("Diagnóstico da partida",ex);}
         }
         SessionRecorder? recorder=null;
-        bool manageHeat=false;
+        bool manageHeat=false,showSavedPins=false;
         void Record(BoostCandidate game)
         {
+            sessionPid=game.App.Pid;
             exitWatch?.Dispose();exitWatch=new(game.App);
-            gamePath=library.FirstOrDefault(x=>x.Matches(game.Path))?.Path;
+            gamePath=library.FirstOrDefault(x=>x.Matches(game.Path))?.Path??game.Path;
             playing=game.App;
             watching=restoreOnExit?playing:null;
             title=library.FirstOrDefault(x=>x.Matches(game.Path))?.Title??game.App.Name;
@@ -555,9 +557,19 @@ public partial class MainWindow
             frames=new Frames(game.App.Pid);
             UpdateCapture();
             session=$"{usedMode} · {title} · {affected.Length} em segundo plano";
+            if(gameBar is {Editing:true})gameBar.SessionKey(gamePath);
+            else if(showSavedPins){
+                gameBar?.Close();
+                ShowHud(false);
+                var key=data.Panels.ContainsKey(gamePath)?gamePath:"default";
+                if(data.Panels.GetValueOrDefault(key)?.Values.Any(w=>w is {Open:true,Pin:true})==true)OpenOverlay(true);
+                if(gameBar==null)ShowHud(true);
+            }
         }
         void Finish()
         {
+            sessionPid=0;
+            if(gameBar is {Editing:false})gameBar.Close();
             endTraffic?.Set();
             ResumeApps();
             if(frames==null)return;
@@ -605,7 +617,10 @@ public partial class MainWindow
             if(dynamicSet.Length>0)message+="\nAjuste adaptativo de CPU · "+string.Join(", ",dynamicSet.Select(a=>a.Name));
             var preflight=MemoryInfo.Read();
             if(preflight?.Low==true)message+="\nPouca memória disponível. "+preflight;
-            if(!automaticStart&&!Ask(message+"\nAplicar nesta sessão?"))return "Cancelado.";
+            if(!automaticStart){
+                var question=message+"\nAplicar nesta sessão?";
+                if(!(gameBar is {Editing:true}?gameBar.Confirm(question):Ask(question)))return "Cancelado.";
+            }
             try{
                 try{GameBoost.Begin(prioritize?game?.App:null,apps,high,saver,rule.Quiet&&mode!=7,game!=null);}
                 catch(InvalidOperationException ex)when(automaticStart&&game!=null&&(high||saver)&&!GameBoost.Pending&&ex.Message.StartsWith("Plano indisponível")){
@@ -618,13 +633,13 @@ public partial class MainWindow
                 ownsBoost=active=true;
                 waitingGame=game==null&&mode==2;
                 existing=windows.Select(x=>x.App).ToHashSet();
-                manageHeat=high;
+                manageHeat=high;showSavedPins=rule.Overlay;
                 dynamicApps=dynamicSet;
                 affected=apps.Select(a=>a.Name).ToArray();
                 usedMode=modes[mode];
                 session=waitingGame?"Desempenho · aguardando jogo":$"Leve · {apps.Count} em segundo plano";
                 if(game!=null)Record(game);
-                if(rule.Overlay)ShowHud(true);
+                if(game==null&&rule.Overlay&&gameBar==null)ShowHud(true);
                 return session;
             }finally{Status();}
         }
@@ -668,6 +683,30 @@ public partial class MainWindow
             data.Covers[g.Path]=file.FileName;SaveData();Inspect();return "Capa atualizada.";
         });
         Local(playBar,"Cancelar espera",()=>{requested=null;return "Espera cancelada. O jogo permanece aberto.";});
+        toggleBar=()=>OpenOverlay(false);
+        void OpenOverlay(bool pinsOnly){
+            try{
+                if(gameBar is {Editing:true}){gameBar.Collapse();return;}
+                var front=GetForegroundWindow();
+                GetWindowThreadProcessId(front,out uint pid);
+                gameBar?.Close();
+                ShowHud(false);
+                BoostCandidate? foreground=null;
+                if(!active&&!GameBoost.Pending){
+                    var candidates=BoostCandidates();
+                    Load(candidates);
+                    foreground=candidates.FirstOrDefault(c=>c.App.Pid==pid&&c.Game);
+                    if(foreground!=null)target.SelectedItem=foreground;
+                }
+                var current=foreground??target.SelectedItem as BoostCandidate;
+                string layout=(active?gamePath:null)??(current==null?null:library.FirstOrDefault(g=>g.Matches(current.Path))?.Path??current.Path)??"default";
+                gameBar=new GameOverlay(this,data,SaveData,layout,front,profile,target,
+                    ()=>GameBoost.Pending?Restore():Begin(all.FirstOrDefault(c=>c.App==Target()),Rule(),all,false),
+                    ()=>authorize.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),
+                    ()=>(active?session:GameBoost.Pending?"Restauração pendente":"Selecione o perfil e o jogo",GameBoost.Pending,authorize.Visibility==Visibility.Visible));
+                gameBar.Show(pinsOnly);nextRead=DateTime.MinValue;
+            }catch(Exception ex){gameBar?.Close();output.Text="Overlay indisponível. "+ex.Message;LogFailure("Overlay",ex);}
+        }
         Local(actions,"Ativar Game Booster",()=>Begin(all.FirstOrDefault(c=>c.App==Target()),Rule(),all,false));
         ((Button)actions.Children[0]).Style=(Style)FindResource("Primary");
         Local(actions,"Restaurar sessão",Restore);
@@ -680,6 +719,7 @@ public partial class MainWindow
             }catch(Exception ex){output.Text="Verifique a restauração da sessão. "+ex.Message;}
         };
         timer.Tick+=async (_,_)=>{
+            gameBar?.Tick();
             if(active && !GameBoost.Pending){
                 ownsBoost=active=waitingGame=false;playing=watching=null;generation++;Finish();ShowHud(false);Status();
             }
@@ -715,7 +755,7 @@ public partial class MainWindow
                             GameBoost.AttachGame(found.App);Record(found);Status();
                         }
                     }else if(!GameBoost.Pending){
-                        if(page.IsVisible&&!target.IsDropDownOpen&&(first||now>=nextList)){
+                        if(gameBar is not {Editing:true}&&page.IsVisible&&!target.IsDropDownOpen&&(first||now>=nextList)){
                             Load(items);first=false;nextList=now.AddSeconds(10);
                         }
                         if(skip!=null&&!items.Any(c=>c.App==skip)&&!GameBoost.Running(skip))skip=null;
@@ -746,7 +786,7 @@ public partial class MainWindow
                 }catch(Exception ex){output.Text="Detecção · "+ex.Message;if(active)session="Confira o jogo ou restaure a sessão.";Status();}
                 finally{detecting=false;nextDetection=DateTime.UtcNow.AddSeconds(3);}
             }
-            if(reading||now<nextRead||(!active&&(!page.IsVisible||WindowState==WindowState.Minimized)&&hud==null))return;
+            if(reading||now<nextRead||(!active&&(!page.IsVisible||WindowState==WindowState.Minimized)&&hud==null&&gameBar==null))return;
             reading=true;
             int version=generation;
             try{
@@ -826,6 +866,7 @@ public partial class MainWindow
                 full=load+"    RAM "+basic.Ram+"\n"+sensorText.Text+(frames==null?"":"\n"+frameText.Text);
                 hudLines=[frames==null?"Aguardando partida":frames.Summary(true) is {Length:>0} summary?summary:"FPS indisponível",brief,full];
                 hudWarning=warningActive?advice.Text:"";
+                gameBar?.Read(basic,detail,frames);
                 hudTimes=hud!=null?frames?.Stats.Recent()??[]:[];
                 DisplayReadings();
             }catch(Exception ex){live.Visibility=Visibility.Visible;live.Text="Leitura indisponível · "+ex.Message;}

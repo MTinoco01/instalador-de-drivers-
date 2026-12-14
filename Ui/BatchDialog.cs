@@ -19,6 +19,7 @@ public partial class MainWindow
     void OpenBatch(object sender,RoutedEventArgs e)=>ShowBatch(null);
     void ShowBatch(string? instance)
     {
+        if(scanning){output.Text="Aguarde o fim do SCAN.";return;}
         if(current is not Snapshot snapshot){output.Text="Aguarde o inventário.";return;}
         var devices=snapshot.Devices.Where(d=>d.Presence==Presence.Present).ToArray();
         var choices=devices.Where(d=>d.HardwareIds.Any(Matching.ValidId)).OrderByDescending(d=>d.ActiveProblem.HasValue)

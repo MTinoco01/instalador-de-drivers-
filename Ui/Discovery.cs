@@ -30,7 +30,6 @@ public partial class MainWindow
         if(online && work.Length>0){
             using var scope=CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
             catalogWait=scope;
-            StopWaiting.Content="Parar pesquisa no catálogo";
             ScanHint.Text=$"Catálogo Microsoft · 0 de {work.Length} IDs consultados";
             try{
                 await BatchCatalog.Scan(work,page=>{
@@ -78,14 +77,7 @@ public partial class MainWindow
     {
         var device=current?.Devices.FirstOrDefault(d=>string.Equals(d.InstanceId,instance,StringComparison.OrdinalIgnoreCase));
         if(device==null || current==null){output.Text="Pacote indexado. Faça outro scan para atualizar o inventário.";return;}
-        var query=MatchRequest.From(device,current.Host,prefs.Order);
-        var ranked=await Task.Run(()=>{
-            var view=Catalog.Read(query:query);
-            return Matching.Rank(query,view.Targets,view.Revocations,DateTimeOffset.UtcNow);
-        });
-        var hashes=reports.Select(r=>r.Hash).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var rows=ranked.Where(c=>hashes.Contains(c.Target.Hash) &&
-            !prefs.Ignored.Any(i=>i.Applies(device,c.Target))).Select(c=>new Option(device,c)).ToArray();
+        var rows=await RankImported(device,reports);
         SelectDevice(device);
         choices.ItemsSource=rows;
         choices.SelectedIndex=rows.Length>0?0:-1;
@@ -93,5 +85,17 @@ public partial class MainWindow
         output.Text=(rows.Length==0?"Nenhum alvo não ignorado deste pacote corresponde ao dispositivo.":
             $"{device.Name} · {rows[0].Match.Decision} · {rows[0].Match.Summary}")+
             "\nNenhum driver foi instalado. Repita o SCAN para atualizar o resumo.\n"+ReportImport(reports);
+    }
+
+    async Task<Option[]> RankImported(Device device,ImportReport[] reports)
+    {
+        var query=MatchRequest.From(device,current!.Host,prefs.Order);
+        var ranked=await Task.Run(()=>{
+            var view=Catalog.Read(query:query);
+            return Matching.Rank(query,view.Targets,view.Revocations,DateTimeOffset.UtcNow);
+        });
+        var hashes=reports.Select(r=>r.Hash).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return ranked.Where(c=>hashes.Contains(c.Target.Hash) &&
+            !prefs.Ignored.Any(i=>i.Applies(device,c.Target))).Select(c=>new Option(device,c)).ToArray();
     }
 }

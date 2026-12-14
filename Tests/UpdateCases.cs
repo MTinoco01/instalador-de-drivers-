@@ -17,6 +17,21 @@ static class UpdateCases
         Check(!First(o with{Hardware=@"PCI\GEN"}).IndicatesNewerVersion,"ID apenas compatível");
         Check(!First(o with{Hardware="sem dispositivo"}).IndicatesNewerVersion,"oferta sem vínculo");
         Check(!First(o with{DriverDate=new DateOnly(2020,1,1)}).IndicatesNewerVersion,"data anterior");
+        var target=new Target("id","release","hash","inf","cat","models","section","Vendor",Guid.Empty,
+            "amd64",10,0,0,null,new(2026,1,1),new Version(1,10,0,0),[]);
+        var candidate=new Candidate(target,"Revisar",[],"",0,0,0);
+        var device=First(o).Device!;
+        var higher=First(o with{Title="Vendor - 2.0.0.0"});
+        var hint=new CatalogLine(device.InstanceId,"","","",Guid.NewGuid(),"Vendor - 9.0.0.0",[]);
+        DriverChoice Choose(Candidate[] local,UpdateRow[] windows,params CatalogLine[] hints)=>
+            DriverChoice.Select(device,local,windows,hints);
+        Check(Choose([candidate],[First(o)],hint).Local==candidate,"empate prioriza pacote local");
+        Check(Choose([candidate],[First(o),higher],hint).Windows==higher,"maior oferta por dispositivo");
+        Check(Choose([],[],hint) is {CanUpdate:false,Catalog:not null},"título isolado exige validação");
+        Check(!Choose([candidate with{Decision="Bloqueado"}],[]).CanUpdate,"bloqueio preservado");
+        Check(!Choose([candidate with{Pair=1}],[]).CanUpdate,"ID genérico exige revisão");
+        Check(Choose([],[First(o with{Title="Vendor - 1.9.0.0"})]).Version==null,"sem atualizar versão igual");
+        Check(Choose([],[higher with{Device=D("outra")}]).Windows==null,"isolar instância");
         var rows=UpdateRow.Map(devices,[o,o]);
         Check(rows.Length==2 && rows.All(r=>r.Match=="Hardware" && r.Assessment=="Versão maior no título"),"IDs completos, presença e versão numérica");
         Check(UpdateRow.Map(devices,[o,o with{Revision=2}]).Length==4,"revisões distintas");

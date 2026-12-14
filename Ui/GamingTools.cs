@@ -156,6 +156,7 @@ public partial class MainWindow
         var start=Add(controls,new Button{Content="Testar estabilidade · 20 amostras"});
         var cancel=Add(controls,new Button{Content="Parar",IsEnabled=false});
         CancellationTokenSource? testing=null;
+        pingHost=host;pingStart=start;pingStop=cancel;pingContinuous=continuous;pingReport=result;
         cancel.Click+=(_,_)=>testing?.Cancel();
         start.Click+=async (_,_)=>{
             var address=host.Text.Trim();

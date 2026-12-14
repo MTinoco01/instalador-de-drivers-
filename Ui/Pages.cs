@@ -16,7 +16,7 @@ public partial class MainWindow
     readonly TextBox output=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MinHeight=38,MaxHeight=84,Padding=new Thickness(8),Background=new SolidColorBrush(Color.FromRgb(23,23,27)),Foreground=Brushes.Gainsboro,BorderBrush=new SolidColorBrush(Color.FromRgb(44,44,50))};
     static bool NativeAvailable => File.Exists(Path.Combine(AppContext.BaseDirectory,"NativeBridge.dll"));
     bool busy;
-    Device SelectedDevice()=>Rows.SelectedItem as Device??throw new InvalidOperationException("Selecione um dispositivo na primeira aba.");
+    Device SelectedDevice()=>Rows.SelectedItem as Device??throw new InvalidOperationException("Selecione um dispositivo em Ferramentas de drivers | Dispositivos.");
     static T Pick<T>(System.Windows.Controls.Primitives.Selector list) where T:class =>
         list.SelectedItem as T??throw new InvalidOperationException("Selecione um item.");
     static bool Ask(string text)=>MessageBox.Show(text,"Atualizador",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
@@ -44,6 +44,7 @@ public partial class MainWindow
         }
         b.Click+=async (_,_)=>{
             if(busy)return;
+            if(scanning && action.HasValue){output.Text="Aguarde o fim do SCAN.";return;}
             busy=true;b.IsEnabled=false;output.Text="Em andamento · "+name;
             try{output.Text=await run();}
             catch(Exception ex){LogFailure(name,ex);output.Text="Operação interrompida · "+ex.Message;}
@@ -59,6 +60,17 @@ public partial class MainWindow
         if(reply.Ok && action is ActionKind.Install or ActionKind.Restore or ActionKind.RemoveAbsent) await Refresh(false);
         return (reply.Ok?"":"Solicitação recusada · ")+reply.Message;
     }
+    async Task<string> InstallDriver(Option o)
+    {
+        if(o.Match.Decision=="Bloqueado" || prefs.Ignored.Any(i=>i.Applies(o.Device,o.Match.Target)))
+            return "Pacote bloqueado ou ignorado.";
+        var missing=Requirements(ActionKind.Install);
+        if(missing.Length>0)return string.Join("\n",missing);
+        string fingerprint=Manifests.Publish((k,r,v)=>Convert.ToHexString(SHA256.HashData(k.ExportSubjectPublicKeyInfo())));
+        if(!Ask($"Versão instalada   {o.Device.DriverVersion??"desconhecida"}\n{o.Label}\nChave local SHA-256\n{fingerprint}\nContinuar para a autorização administrativa?"))return "Cancelado.";
+        output.Text="Impressão da chave local · "+fingerprint;
+        return await Admin(ActionKind.Install,o.Device,o.Match.Target);
+    }
     void BuildPages()
     {
         var layout=new DockPanel();
@@ -72,7 +84,7 @@ public partial class MainWindow
         output.Text=GameBoost.Pending?"Há uma sessão de Game Boost para restaurar.":"Selecione um dispositivo e consulte as alternativas em Resultados.";
         if(!NativeAvailable) { Title="Atualizador local · Modo gerenciado"; output.Text+=" As ações que exigem a DLL nativa estão desativadas."; }
         if(NativeAvailable)Title="Atualizador local · Modo nativo";
-        Title="MTinoco01   /   "+Title+" · "+platform.Label+(Provisioned?" · Instalada":" · Projeto");
+        Title="MTinoco01 | "+Title+" · "+platform.Label+(Provisioned?" · Instalada":" · Projeto");
         UpdatesPage();
         var results=Page("Resultados","Drivers disponíveis","Selecione a instância em Dispositivos. A comparação usa o catálogo local. A instalação exige nova avaliação pelo auxiliar.");
         choices=Add(results,new ListBox{Height=170,DisplayMemberPath="Label"});
@@ -101,14 +113,7 @@ public partial class MainWindow
             int devices=shown.Select(o=>o.Device.InstanceId).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             return $"{devices} dispositivos com correspondência · {shown.Length} alternativas · {shown.Count(o=>o.Match.Decision=="Bloqueado")} bloqueadas. A comparação usa somente pacotes já indexados.";
         });
-        AdminButton(actions,"Instalar selecionado · UAC",ActionKind.Install,async ()=>{
-            var o=Pick<Option>(choices);
-            if(o.Match.Decision=="Bloqueado" || prefs.Ignored.Any(i=>i.Applies(o.Device,o.Match.Target))) return "Pacote bloqueado ou ignorado.";
-            string fingerprint=Manifests.Publish((k,r,v)=>Convert.ToHexString(SHA256.HashData(k.ExportSubjectPublicKeyInfo())));
-            if(!Ask($"{o.Device.Name}\n{o.Label}\n{ o.Match.Summary }\nChave local SHA-256\n{fingerprint}\nContinuar para a autorização administrativa?"))return "Cancelado.";
-            output.Text="Impressão da chave local · "+fingerprint;
-            return await Admin(ActionKind.Install,o.Device,o.Match.Target);
-        });
+        AdminButton(actions,"Instalar selecionado · UAC",ActionKind.Install,()=>InstallDriver(Pick<Option>(choices)));
         LabelLine(results,"Ignorar por 30 dias ou revogar permanentemente o pacote local. Informe o motivo.");
         var reason=Add(results,new TextBox{Padding=new Thickness(6)});
         var ignoreBar=Bar(results);
@@ -222,18 +227,14 @@ public partial class MainWindow
     }
     void ToolsPage()
     {
-        var p=Page("Diagnóstico","Áudio, rede, vídeo e jogos","Selecione Som, Rede ou Tela para ajustar o computador aqui mesmo.");
+        var p=Page("Dispositivos do PC","Som, rede e tela","Ajuste o computador ou verifique os arquivos de um jogo.");
         var bar=Bar(p);
-        ButtonFor(bar,"Gerar diagnóstico",async ()=>{
-            var s=current??throw new InvalidOperationException("Aguarde a varredura.");
-            return $"Tela principal · {SystemParameters.PrimaryScreenWidth:N0} × {SystemParameters.PrimaryScreenHeight:N0} unidades lógicas\n"+await Task.Run(()=>Diagnostics.Report(s));
-        });
         AddDeviceControls(p,bar);
         ButtonFor(bar,"Verificar DLLs de um jogo",async ()=>{
             var f=new OpenFileDialog{Filter="Aplicativos Windows|*.exe;*.dll"};
             return f.ShowDialog()==true?await Task.Run(()=>Diagnostics.Inspect(f.FileName)):"Cancelado.";
         });
-        string[] symbols=["\uE9D9","\uE767","\uE968","\uE7F4","\uE7FC"];
+        string[] symbols=["\uE767","\uE968","\uE7F4","\uE7FC"];
         int index=0;
         foreach(var button in bar.Children.OfType<Button>())
         {
@@ -250,6 +251,13 @@ public partial class MainWindow
     void SettingsPage()
     {
         var p=Page("Configurações","Preferências locais","As verificações de segurança se aplicam aos dois perfis.");
+        var tools=new WrapPanel();
+        Add(p,new Expander{Header="Ferramentas de drivers",Content=tools});
+        Add(tools,new Button{Content="Dispositivos"}).Click+=GoDevices;
+        Add(tools,new Button{Content="Windows Update"}).Click+=GoUpdates;
+        Add(tools,new Button{Content="Resultados"}).Click+=(_,_)=>Navigate("Resultados");
+        Add(tools,new Button{Content="Fontes"}).Click+=GoSources;
+        Add(tools,new Button{Content="Catálogo Microsoft"}).Click+=OpenBatch;
         var order=Add(p,new ComboBox{ItemsSource=new[]{"Priorizar estabilidade","Priorizar versão mais recente"},SelectedIndex=(int)prefs.Order});
         var auto=Add(p,new CheckBox{Content="Repetir varredura em mudanças de hardware e a cada cinco minutos",IsChecked=prefs.AutoScan});
         var show=Add(p,new CheckBox{Content="Exibir alternativas ignoradas",IsChecked=prefs.ShowIgnored});

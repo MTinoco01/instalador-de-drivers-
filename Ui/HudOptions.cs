@@ -45,7 +45,9 @@ public partial class MainWindow
             RenderHud();
             if(persist){timer.Stop();timer.Start();}
         }
+        hudOpacity=opacity;hudChart=chart;updateHud=()=>Change();
         Change(false);
+        RegisterBar(p);
         foreach(var box in new[]{mode,corner,size,color})box.SelectionChanged+=(_,_)=>Change();
         chart.Click+=(_,_)=>Change();alerts.Click+=(_,_)=>Change();opacity.ValueChanged+=(_,_)=>Change();
         var shortcut=Add(p,new TextBlock{TextWrapping=TextWrapping.Wrap});
@@ -55,7 +57,7 @@ public partial class MainWindow
             if(!RegisterHotKey(handle,id,0x4003,0x77)){shortcut.Text="Ctrl + Alt + F8 indisponível. Use Alternar painel.";return;}
             shortcut.Text="Ctrl + Alt + F8    Mostrar ou ocultar o painel em jogos em janela ou sem bordas.";
             HwndSource.FromHwnd(handle)?.AddHook((IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled)=>{
-                if(msg==0x312&&wp.ToInt32()==id){handled=true;ShowHud(hud==null);}
+                if(msg==0x312&&wp.ToInt32()==id){handled=true;if(gameBar!=null)gameBar.Close();ShowHud(hud==null);}
                 return IntPtr.Zero;
             });
             Closed+=(_,_)=>UnregisterHotKey(handle,id);

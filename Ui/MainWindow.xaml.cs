@@ -34,7 +34,7 @@ public partial class MainWindow : Window
     }
     void Stop(object? sender,EventArgs e)
     {
-        timer.Stop(); ResumeApps(); try { if(ownsBoost)GameBoost.End(); } catch { MessageBox.Show("Restaure o Game Boost na próxima abertura."); }
+        timer.Stop(); gameBar?.Close();ResumeApps(); try { if(ownsBoost)GameBoost.End(); } catch { MessageBox.Show("Restaure o Game Boost na próxima abertura."); }
         stop.Cancel();
         finishRecord?.Invoke();
         ShowHud(false);
@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         ulong revision=watch?.Revision() ?? 0;
         ulong targeted=selectedWatch?.Revision() ?? 0;
         if (revision!=seen || targeted!=selectedSeen) { seen=revision; selectedSeen=targeted; pending=true; earliest=DateTime.UtcNow.AddSeconds(1); }
-        if (IsVisible && WindowState!=WindowState.Minimized && !ownsBoost && current!=null && !scanning && prefs.AutoScan && !running && (DateTime.UtcNow>=next || (pending && DateTime.UtcNow>=earliest))) await Refresh(false);
+        if (IsVisible && WindowState!=WindowState.Minimized && !ownsBoost && current!=null && !scanning && !busy && prefs.AutoScan && !running && (DateTime.UtcNow>=next || (pending && DateTime.UtcNow>=earliest))) await Refresh(false);
     }
     async void RefreshClick(object sender,RoutedEventArgs e) => await Refresh(false);
     async Task Refresh(bool first)
@@ -91,6 +91,12 @@ public partial class MainWindow : Window
             RenderOffers();
             observations=[];
             Display();
+            if(!scanning && Dashboard.Visibility==Visibility.Visible)
+            {
+                var devices=scan.Devices.Where(d=>d.Presence==Presence.Present).ToArray();
+                scanLocal=await ReadLocal(scan,devices);
+                ShowDrivers(devices,false);
+            }
             Status.Text=$"Leitura local concluída em {(scan.FinishedUtc-scan.StartedUtc).TotalSeconds:F2} s. " +
                 $"{scan.ErrorCount} ocorrências de leitura. {warning}";
         }

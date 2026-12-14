@@ -18,8 +18,11 @@ public record GameLog(DateTimeOffset Start,string Title,string Mode,int Seconds,
     public override string ToString()=>$"{Title} · {Mode} · {Start.LocalDateTime:g} · {TimeSpan.FromSeconds(Seconds):g}";
 }
 public record HudOptions(int Mode=1,int Corner=0,int Size=1,int Color=0,int Opacity=90,bool Chart=true,bool Alerts=true);
+public record PanelSpot(double X,double Y,bool Open,bool Pin,double Width=0,double Height=0);
 public class GameData
 {
+    public Dictionary<string,Dictionary<string,PanelSpot>> Panels {get;set;}=new();
+    public bool CompactPins {get;set;}
     public bool Autopilot {get;set;}
     public int Accent {get;set;}
     public Dictionary<string,int> Targets {get;set;}=new();
@@ -39,6 +42,7 @@ public class GameData
     {
         if(!File.Exists(Location))return new();
         var data=JsonSerializer.Deserialize<GameData>(File.ReadAllBytes(Location))??throw new InvalidDataException();
+        data.Panels??=new();
         if(data.Targets==null||data.Favorites==null||data.Connections==null||data.Covers==null||data.Launchers==null||data.Added==null||data.Rules==null||data.History==null||data.Rules.Values.Any(r=>r==null||r.Mode is <0 or >8)||
             data.History.Any(h=>h?.Apps==null)||data.Added.Any(g=>string.IsNullOrWhiteSpace(g?.Path)||!g.FileOnly))throw new InvalidDataException();
         return data;

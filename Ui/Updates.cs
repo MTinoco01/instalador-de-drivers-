@@ -54,7 +54,7 @@ public partial class MainWindow
     }
     async Task<bool> SearchOffers(bool online)
     {
-        if(waiting!=null)return false;
+        if(waiting!=null || busy)return false;
         if(importing || pendingSearch is {IsCompleted:false})
         {
             queryState.Text="Aguarde o Windows concluir a operação anterior e tente novamente.";
@@ -106,7 +106,7 @@ public partial class MainWindow
     }
     async void ImportOffer(object sender,RoutedEventArgs e)
     {
-        if(busy){output.Text="Aguarde a operação atual.";return;}
+        if(busy || scanning){output.Text="Aguarde a operação atual.";return;}
         if(offersGrid.SelectedItem is not UpdateRow {Device:not null} row)return;
         if(!Ask($"Consultar online, baixar e indexar este pacote no catálogo local?\n{row.Offer.Title}\nNenhum driver será instalado."))return;
         busy=importing=true;ShowOffer();
