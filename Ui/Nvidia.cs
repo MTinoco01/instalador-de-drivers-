@@ -32,7 +32,10 @@ static class Nvidia
             if(nvmlDeviceGetMemoryInfo(gpu,out var m)==0){fields[2]=m.Used/1048576d;fields[3]=m.Total/1048576d;}
             if(nvmlDeviceGetPowerUsage(gpu,out var p)==0)fields[4]=p/1000d;
             if(nvmlDeviceGetUtilizationRates(gpu,out var u)==0)busy=u.Gpu;
-            if(nvmlDeviceGetCurrentClocksThrottleReasons(gpu,out var mask)==0)thermal=(mask&0x60)!=0;
+            if(nvmlDeviceGetCurrentClocksThrottleReasons(gpu,out var mask)==0){
+                thermal=(mask&0x60)!=0;
+                if(fields.Length>6)fields[6]=(mask&4)!=0?1:0;
+            }
             try{if(fields.Length>5&&nvmlDeviceGetFanSpeed(gpu,out var fan)==0)fields[5]=fan;}catch(EntryPointNotFoundException){}
             return fields.Any(v=>v.HasValue);
         }catch(Exception e) when(e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException){return false;}

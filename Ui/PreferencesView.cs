@@ -11,16 +11,23 @@ public partial class MainWindow
     GameData gaming=new();
     Action saveGaming=()=>{};
     readonly List<string> events=[];
-    record Backup(int Theme,HudOptions Hud,Dictionary<string,GameRule> Rules,List<string> Favorites);
+    record Backup(int Theme,HudOptions Hud,Dictionary<string,GameRule> Rules,List<string> Favorites,int Accent=0,Dictionary<string,int>? Targets=null);
     void Personalize(Panel panel)
     {
         LabelLine(panel,"Aparência e inicialização");
         var theme=Add(panel,new ComboBox{ItemsSource=new[]{"Grafite","Azul noturno","Preto"},SelectedIndex=Math.Clamp(gaming.Theme,0,2)});
+        var color=Add(panel,new ComboBox{ItemsSource=new[]{"Destaque rubi","Destaque azul","Destaque violeta","Destaque verde"},SelectedIndex=Math.Clamp(gaming.Accent,0,3)});
         void Apply(){
+            string[][] palettes=[["#FF8790","#39151C","#911C2D"],["#86CDFF","#142E4A","#1459A1"],["#CFACFF","#32214D","#7040AF"],["#7AE6BE","#0C392D","#116248"]];
+            var brushes=new[]{"Highlight","HighlightSurface","HighlightButton"};
+            for(int i=0;i<3;i++)Resources[brushes[i]]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(palettes[color.SelectedIndex][i]));
             string[] colors=["#0B0B0E","#0D182B","#000000"];
             Background=new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[theme.SelectedIndex]));
         }
         Apply();
+        color.SelectionChanged+=(_,_)=>{
+            try{gaming.Accent=color.SelectedIndex;Apply();saveGaming();}catch(Exception ex){output.Text=ex.Message;}
+        };
         theme.SelectionChanged+=(_,_)=>{
             try{gaming.Theme=theme.SelectedIndex;Apply();saveGaming();}catch(Exception ex){output.Text=ex.Message;}
         };
@@ -41,7 +48,7 @@ public partial class MainWindow
         Local(actions,"Exportar perfis",()=>{
             var dialog=new SaveFileDialog{Filter="Configurações|*.json",FileName="Perfis-MTinoco01.json"};
             if(dialog.ShowDialog()!=true)return "Cancelado.";
-            File.WriteAllBytes(dialog.FileName,JsonSerializer.SerializeToUtf8Bytes(new Backup(gaming.Theme,gaming.Hud,gaming.Rules,gaming.Favorites)));
+            File.WriteAllBytes(dialog.FileName,JsonSerializer.SerializeToUtf8Bytes(new Backup(gaming.Theme,gaming.Hud,gaming.Rules,gaming.Favorites,gaming.Accent,gaming.Targets)));
             return "Perfis, favoritos e painel exportados. O arquivo inclui caminhos locais dos jogos.";
         });
         Local(actions,"Importar perfis",()=>{
@@ -57,6 +64,9 @@ public partial class MainWindow
             if(!Ask($"Importar painel, tema, favoritos e {accepted.Length} perfis de jogos detectados? A ativação automática dos perfis importados ficará desligada."))return "Cancelado.";
             foreach(var g in accepted)gaming.Rules[g.Path]=backup.Rules[g.Path] with{Auto=false};
             gaming.Favorites=library.Where(g=>backup.Favorites.Contains(g.Path)).Select(g=>g.Path).ToList();
+            if(backup.Targets!=null)foreach(var game in library)
+                if(backup.Targets.TryGetValue(game.Path,out var fps)&&fps is 60 or 90 or 120 or 144)gaming.Targets[game.Path]=fps;
+            color.SelectedIndex=Math.Clamp(backup.Accent,0,3);
             gaming.Theme=backup.Theme;gaming.Hud=backup.Hud;saveGaming();theme.SelectedIndex=backup.Theme;
             return "Importado. Reabra o programa para atualizar o painel e a central.";
         });

@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 namespace Ui;
 public partial class MainWindow
 {
+    bool compactFloat;
     HudOptions hudStyle=new();
     string[] hudLines=["","",""];
     string hudWarning="";
@@ -87,9 +88,9 @@ public partial class MainWindow
         hudText.MaxWidth=Math.Min(750,SystemParameters.WorkArea.Width*.8);
         hudText.TextWrapping=TextWrapping.Wrap;
         hudText.Foreground=hudWarning.Length>0?Brushes.Salmon:hudStyle.Color switch{1=>Brushes.LightGreen,2=>Brushes.SkyBlue,_=>Brushes.White};
-        var line=hudLines[hudStyle.Mode];
+        var line=hudLines[compactFloat?1:hudStyle.Mode];
         hudText.Text=(string.IsNullOrWhiteSpace(line)?"Aguardando dados":line)+(hudWarning.Length>0?"\n"+hudWarning:"");
-        hudGraph.Visibility=hudStyle.Chart&&hudTimes.Length>1?Visibility.Visible:Visibility.Collapsed;
+        hudGraph.Visibility=!compactFloat&&hudStyle.Chart&&hudTimes.Length>1?Visibility.Visible:Visibility.Collapsed;
         if(hudGraph.Visibility==Visibility.Visible){
             hudGraph.Margin=new Thickness(12,0,12,8);hudGraph.Height=38;hudGraph.Width=240;
             hudGraph.Stroke=hudText.Foreground;hudGraph.StrokeThickness=1.5;

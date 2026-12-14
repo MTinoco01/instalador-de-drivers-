@@ -8,8 +8,8 @@
   <Grid x:Name="StartPanel">
    <Grid.Background><RadialGradientBrush><GradientStop Color="#301017"/><GradientStop Color="#0B0B0E" Offset=".95"/></RadialGradientBrush></Grid.Background>
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <StackPanel Margin="24,38,24,4">
-    <TextBlock Text="VERIFICAÇÃO DE DRIVERS" HorizontalAlignment="Center" Foreground="#F07882" FontSize="12" FontWeight="SemiBold"/>
+   <StackPanel Margin="24,16,24,4">
+    <Grid x:Name="Overview" MaxWidth="910" Margin="0,0,0,10"/>
     <TextBlock x:Name="Welcome" Text="Verifique os drivers do seu PC" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="30" Margin="0,10,0,8"/>
     <TextBlock x:Name="ScanHint" Text="Encontre atualizações e dispositivos que precisam de atenção." Foreground="#BCB9C2" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
    </StackPanel>
@@ -40,10 +40,10 @@
        <Trigger Property="IsEnabled" Value="False"><Trigger.EnterActions><BeginStoryboard x:Name="spin"><Storyboard><DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="-90" To="270" Duration="0:0:3" RepeatBehavior="Forever"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><RemoveStoryboard BeginStoryboardName="spin"/></Trigger.ExitActions></Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate></Button.Template>
-     <TextBlock x:Name="ScanLabel" Text="SCAN" FontSize="43" FontWeight="Light" Foreground="White"/>
+     <TextBlock x:Name="ScanLabel" Text="Iniciar" FontSize="43" FontWeight="Light" Foreground="White"/>
     </Button>
    </Viewbox>
-   <StackPanel Grid.Row="2" Margin="24,0,24,32">
+   <StackPanel Grid.Row="2" Margin="24,0,24,14">
     <CheckBox x:Name="Online" Content="Consultar o Windows Update online nesta varredura" HorizontalAlignment="Center"/>
     <CheckBox x:Name="WebCatalog" HorizontalAlignment="Center" Margin="0,5,0,0" Content="Pesquisar também no Catálogo Microsoft por dispositivo"/>
     <CheckBox x:Name="VendorOnline" HorizontalAlignment="Center" Margin="0,5,0,0" Content="Consultar fabricantes online (Acer, AMD e NVIDIA)"/>

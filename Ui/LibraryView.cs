@@ -17,12 +17,14 @@ public partial class MainWindow
             image.StreamSource=file;image.EndInit();image.Freeze();return image;
         }catch(Exception){return null;}
     }
-    static string GameSummary(GameData data,GameEntry game)
+    string GameSummary(GameData data,GameEntry game)
     {
-        var sessions=data.History.Where(h=>h.Title==game.Title).ToArray();
+        var sessions=data.History.Where(h=>Autopilot.Matches(h,game)).ToArray();
         var last=sessions.LastOrDefault();
         var duration=TimeSpan.FromSeconds(sessions.Sum(s=>(long)s.Seconds));
-        var recommended=last?.Thermal==true||last?.GpuPeak>=85||last?.CpuPeak>=90?"Equilibrado":"Inteligente";
+        int target=data.Targets.GetValueOrDefault(game.Path,60);
+        var choice=Autopilot.Choose(sessions,game,profileNames,target);
+        var recommended=profileNames[choice.Mode]+"    "+choice.Reason+"\n"+Autopilot.Goal(last,target);
         return (data.Favorites.Contains(game.Path)?"★  ":"")+game.Title+"\n"+game.Store+
             $"    {sessions.Length} partidas    {(int)duration.TotalHours}h {duration.Minutes}min"+
             (last?.Average>0?$"    Última média {last.Average:F0} FPS":"")+

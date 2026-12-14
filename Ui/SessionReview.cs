@@ -11,7 +11,7 @@ sealed class SessionRecorder:IDisposable
     readonly Stopwatch elapsed=Stopwatch.StartNew();
     readonly CoolingPolicy policy=new();
     PerformanceCounter? disk;
-    int slow,coolingEvents;
+    int slow,coolingEvents,powerLimits;
     double? peak;
     bool adaptive;
     long nextProbe;
@@ -20,6 +20,14 @@ sealed class SessionRecorder:IDisposable
     string? lastApp;
     public string? Background(int game)
     {
+        if(!diskStarted){
+            diskStarted=true;
+            PerformanceCounter? probe=null;
+            try{
+                probe=new("PhysicalDisk","% Idle Time","_Total",true);probe.NextValue();
+                lock(diskLock){if(!disposed){disk=probe;probe=null;}}
+            }catch(Exception){}finally{probe?.Dispose();}
+        }
         if(Environment.TickCount64<nextProbe)return lastApp;
         nextProbe=Environment.TickCount64+6000;
         var snapshot=new Dictionary<(int,long),double>();
@@ -48,15 +56,18 @@ sealed class SessionRecorder:IDisposable
     }
     public SessionRecorder(bool manage){
         adaptive=manage;
-        try{disk=new("PhysicalDisk","% Idle Time","_Total",true);disk.NextValue();}catch{Dispose();}
+        // Counter initialization can be slow. Only sample when this session is active.
     }
-    public void Dispose(){disk?.Dispose();disk=null;}
+    bool diskStarted,disposed;
+    readonly object diskLock=new();
+    public void Dispose(){lock(diskLock){disposed=true;disk?.Dispose();disk=null;}}
     public string? Sample(BoostMeter.Sample basic,Sensors.Report detail,FrameStats frames,string? background)
     {
         static int? Percent(string s)=>int.TryParse(s.TrimEnd('%'),out var n)?n:null;
         int? diskUse=null;
         try{if(disk!=null)diskUse=(int)Math.Clamp(100-disk.NextValue(),0,100);}catch{Dispose();}
         int current=frames.SlowFrames,delta=current-slow;slow=current;
+        if(detail.PowerCap==true)powerLimits++;
         if(detail.Power is double w)peak=Math.Max(w,peak??0);
         var point=new Moment((int)elapsed.Elapsed.TotalSeconds,Percent(basic.Cpu),Percent(basic.Gpu),
             (int?)detail.Usage,detail.Capacity>0?(int?)(100*detail.Vram/detail.Capacity):null,diskUse,delta,detail.Power,delta>0?background:null);
@@ -76,18 +87,31 @@ sealed class SessionRecorder:IDisposable
     }
     public SessionAnalysis Finish(FrameStats stats){
         Dispose();
-        return new(stats.Range(),history.ToArray(),incidents.ToArray(),peak,coolingEvents);
+        return new(stats.Range(),history.ToArray(),incidents.ToArray(),peak,coolingEvents,powerLimits);
     }
 }
 public partial class MainWindow
 {
     static void Review(Panel panel,GameLog game)
     {
+        if(game.Exit is {} exit){
+            LabelLine(panel,exit.Failure?"Possível falha ao encerrar":exit.Code==0?"Saída normal":"Encerramento do jogo");
+            if(exit.Findings.Length>0)LabelLine(panel,exit.Findings);
+            if((exit.Failure||exit.Code!=0||exit.Findings.Length>0)&&game.Analysis?.Timeline is {Length:>0} timeline){
+                var samples=timeline.Where(x=>x.Second>=game.Seconds-60).ToArray();
+                if(samples.Length>0){
+                    var tail=new StackPanel();
+                    Add(panel,new Expander{Header="Últimos 60 segundos registrados",Content=tail});
+                    LabelLine(tail,string.Join("\n",samples.Select(x=>x.Context())));
+                }
+            }
+        }
         LabelLine(panel,"Assistente de desempenho");
         LabelLine(panel,SessionAnalysis.Advice(game));
         if(game.Analysis is not {} a)return;
         if(a.Range.Minimum.HasValue)LabelLine(panel,a.Range.ToString());
         if(a.WattsPeak.HasValue)LabelLine(panel,$"Pico da GPU    {a.WattsPeak:F1} W");
+        if(a.PowerLimits>0)LabelLine(panel,$"Limite de potência da GPU atingido em {a.PowerLimits} leituras.");
         if(a.CoolingEvents>0)LabelLine(panel,$"Ajustes para o plano Equilibrado    {a.CoolingEvents}");
         if(a.Timeline.Length>1){
             LabelLine(panel,"Uso de 0 a 100% nas últimas "+a.Timeline.Length+" amostras");

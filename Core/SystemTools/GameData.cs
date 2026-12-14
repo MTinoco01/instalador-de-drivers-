@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Core;
 
-public record GameEntry(string Title,string Store,string Path,bool FileOnly=false)
+public record GameEntry(string Title,string Store,string Path,bool FileOnly=false,string? Artwork=null)
 {
     public bool Matches(string path)=>FileOnly?Path.Equals(path,StringComparison.OrdinalIgnoreCase):
         path.StartsWith(Path.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
@@ -13,13 +13,16 @@ public record GameEntry(string Title,string Store,string Path,bool FileOnly=fals
 }
 public record GameRule(int Mode,bool Auto,bool Quiet,bool Power,bool Priority,bool Overlay);
 public record GameLog(DateTimeOffset Start,string Title,string Mode,int Seconds,string[] Apps,double? Average,double? Low,
-    double? CpuPeak,double? GpuPeak,double? RamPeak,double? VramPeak,string Network,double? CpuUsage=null,double? GpuUsage=null,int? SlowFrames=null,bool? Thermal=null,SessionAnalysis? Analysis=null)
+    double? CpuPeak,double? GpuPeak,double? RamPeak,double? VramPeak,string Network,double? CpuUsage=null,double? GpuUsage=null,int? SlowFrames=null,bool? Thermal=null,SessionAnalysis? Analysis=null,ExitReport? Exit=null,string? GamePath=null)
 {
     public override string ToString()=>$"{Title} · {Mode} · {Start.LocalDateTime:g} · {TimeSpan.FromSeconds(Seconds):g}";
 }
 public record HudOptions(int Mode=1,int Corner=0,int Size=1,int Color=0,int Opacity=90,bool Chart=true,bool Alerts=true);
 public class GameData
 {
+    public bool Autopilot {get;set;}
+    public int Accent {get;set;}
+    public Dictionary<string,int> Targets {get;set;}=new();
     public int Theme {get;set;}
     public bool Weekly {get;set;}
     public DateTime Reviewed {get;set;}
@@ -36,7 +39,7 @@ public class GameData
     {
         if(!File.Exists(Location))return new();
         var data=JsonSerializer.Deserialize<GameData>(File.ReadAllBytes(Location))??throw new InvalidDataException();
-        if(data.Favorites==null||data.Connections==null||data.Covers==null||data.Launchers==null||data.Added==null||data.Rules==null||data.History==null||data.Rules.Values.Any(r=>r==null||r.Mode is <0 or >8)||
+        if(data.Targets==null||data.Favorites==null||data.Connections==null||data.Covers==null||data.Launchers==null||data.Added==null||data.Rules==null||data.History==null||data.Rules.Values.Any(r=>r==null||r.Mode is <0 or >8)||
             data.History.Any(h=>h?.Apps==null)||data.Added.Any(g=>string.IsNullOrWhiteSpace(g?.Path)||!g.FileOnly))throw new InvalidDataException();
         return data;
     }
@@ -53,11 +56,11 @@ public class GameData
         {
             try{action();}catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException){}
         }
-        void Add(string name,string store,string path)
+        void Add(string name,string store,string path,string? artwork=null)
         {
             if(string.IsNullOrWhiteSpace(name)||!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||!Directory.Exists(path))return;
             path=Path.GetFullPath(path);
-            if(path!=Path.GetPathRoot(path))games.Add(new(name,store,path));
+            if(path!=Path.GetPathRoot(path))games.Add(new(name,store,path,false,artwork));
         }
         Try(()=>{
             var steam=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam","SteamPath",null) as string??
@@ -73,7 +76,13 @@ public class GameData
                     var body=File.ReadAllText(file);
                     string dir=Field(body,"installdir");
                     if(dir.Length==0 || dir.Contains("..") || dir.IndexOfAny(['\\','/',':'])>=0 || Field(body,"appid")=="228980")return;
-                    Add(Field(body,"name"),"Steam",Path.Combine(root,"steamapps","common",dir));
+                    string? art=null;
+                    if(uint.TryParse(Field(body,"appid"),out var id)&&!steam.StartsWith(@"\\")){
+                        var cache=Path.Combine(steam,"appcache","librarycache");
+                        art=new[]{Path.Combine(cache,id.ToString(),"library_600x900.jpg"),Path.Combine(cache,id+"_library_600x900.jpg"),
+                            Path.Combine(cache,id.ToString(),"header.jpg")}.FirstOrDefault(File.Exists);
+                    }
+                    Add(Field(body,"name"),"Steam",Path.Combine(root,"steamapps","common",dir),art);
                 });
             });
         });

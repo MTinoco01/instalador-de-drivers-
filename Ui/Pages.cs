@@ -72,7 +72,7 @@ public partial class MainWindow
         output.Text=GameBoost.Pending?"Há uma sessão de Game Boost para restaurar.":"Selecione um dispositivo e consulte as alternativas em Resultados.";
         if(!NativeAvailable) { Title="Atualizador local · Modo gerenciado"; output.Text+=" As ações que exigem a DLL nativa estão desativadas."; }
         if(NativeAvailable)Title="Atualizador local · Modo nativo";
-        Title+=" · "+platform.Label+(Provisioned?" · Instalada":" · Projeto");
+        Title="MTinoco01   /   "+Title+" · "+platform.Label+(Provisioned?" · Instalada":" · Projeto");
         UpdatesPage();
         var results=Page("Resultados","Drivers disponíveis","Selecione a instância em Dispositivos. A comparação usa o catálogo local. A instalação exige nova avaliação pelo auxiliar.");
         choices=Add(results,new ListBox{Height=170,DisplayMemberPath="Label"});

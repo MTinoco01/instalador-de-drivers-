@@ -37,7 +37,7 @@ public static class Benchmark
 {
     public static string Compare(GameLog baseline,GameLog test)
     {
-        if(!string.Equals(baseline.Title,test.Title,StringComparison.OrdinalIgnoreCase))return "Escolha duas sessões do mesmo jogo.";
+        if(!string.Equals(baseline.Title,test.Title,StringComparison.OrdinalIgnoreCase)||(baseline.GamePath!=null&&test.GamePath!=null&&!string.Equals(baseline.GamePath,test.GamePath,StringComparison.OrdinalIgnoreCase)))return "Escolha duas sessões do mesmo jogo.";
         var rows=new List<string>();
         void Row(string label,double? a,double? b,string unit)
         {

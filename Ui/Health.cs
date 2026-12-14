@@ -36,9 +36,16 @@ public partial class MainWindow
         var lines=new List<string>{MemoryInfo.Read()?.ToString()??"Memória indisponível"};
         foreach(var drive in DriveInfo.GetDrives().Where(x=>x.DriveType==DriveType.Fixed&&x.IsReady))
             lines.Add((drive.AvailableFreeSpace<10L*1073741824?"Pouco espaço livre    ":"")+$"{drive.Name}   {drive.AvailableFreeSpace/1073741824d:F1} GiB livres de {drive.TotalSize/1073741824d:F1} GiB");
+        try{foreach(var adapter in GraphicsInfo.Adapters())lines.Add(adapter.ToString());}
+        catch(Exception){lines.Add("Adaptadores de vídeo indisponíveis.");}
+        lines.Add("Processador    "+Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0","ProcessorNameString",""));
+        const string bios=@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\BIOS";
+        lines.Add($"Placa-mãe    {Registry.GetValue(bios,"BaseBoardManufacturer","")} {Registry.GetValue(bios,"BaseBoardProduct","")}");
+        lines.Add($"BIOS    {Registry.GetValue(bios,"BIOSVendor","")} {Registry.GetValue(bios,"BIOSVersion","")} {Registry.GetValue(bios,"BIOSReleaseDate","")}");
         var source=new Sensors();
         var sensor=source.Read();
         if(source.CoreClocks.Length>0)lines.Add("Frequência por processador lógico (MHz)    "+string.Join("    ",source.CoreClocks));
+        if(sensor.PowerCap.HasValue)lines.Add("Limite de potência da GPU    "+(sensor.PowerCap.Value?"Ativo":"Não atingido"));
         if(source.Fan.HasValue)lines.Add($"Ventoinha da GPU    {source.Fan:F0}%");
         if(sensor.CpuMHz.HasValue)lines.Add($"CPU    {sensor.CpuMHz:F0} MHz"+(sensor.CpuTemp.HasValue?$"    {sensor.CpuTemp:F0} °C":""));
         if(sensor.GpuTemp.HasValue)lines.Add($"GPU    {sensor.GpuTemp:F0} °C"+(sensor.GpuMHz.HasValue?$"    {sensor.GpuMHz:F0} MHz":""));
@@ -52,11 +59,22 @@ public partial class MainWindow
                 lines.Add(title+"    "+(results.Length==0?"sem dados":string.Join("\n",results)));
             }catch(Exception){lines.Add(title+"    leitura indisponível");}
         }
+        string modules=MemoryModules.Read();
+        if(modules!="")lines.Add(modules);
+        else Query("RAM",@"root\cimv2","SELECT DeviceLocator,Capacity,ConfiguredClockSpeed FROM Win32_PhysicalMemory",x=>
+            $"{x["DeviceLocator"]}    {Convert.ToDouble(x["Capacity"])/1073741824:F1} GiB    {x["ConfiguredClockSpeed"]} MT/s");
+        var power=System.Windows.Forms.SystemInformation.PowerStatus;
+        if(power.BatteryLifePercent is >=0 and <=1)
+            lines.Add($"Bateria    {power.BatteryLifePercent:P0}    "+(power.PowerLineStatus==System.Windows.Forms.PowerLineStatus.Online?"Na tomada":"Em bateria")+
+                (power.BatteryLifeRemaining>0?$"    Autonomia estimada {TimeSpan.FromSeconds(power.BatteryLifeRemaining):h\\:mm}":""));
+        Query("Descarga da bateria",@"root\wmi","SELECT * FROM BatteryStatus",x=>
+            x["Discharging"] is true&&x["DischargeRate"] is uint watts&&watts<uint.MaxValue?$"{watts/1000d:F1} W":"Sem leitura de descarga");
         Query("Paginação",@"root\cimv2","SELECT * FROM Win32_PageFileUsage",x=>$"{x["Name"]}    {x["CurrentUsage"]} de {x["AllocatedBaseSize"]} MiB");
         Query("Discos",@"root\Microsoft\Windows\Storage","SELECT * FROM MSFT_PhysicalDisk",x=>
             $"{x["FriendlyName"]}    "+(x["HealthStatus"]?.ToString() switch{"0"=>"Saudável","1"=>"Atenção","2"=>"Crítico",_=>"Sem avaliação"}));
-        Query("Temperatura dos discos",@"root\Microsoft\Windows\Storage","SELECT DeviceId,Temperature FROM MSFT_StorageReliabilityCounter",x=>
-            Convert.ToInt32(x["Temperature"])>0?$"Disco {x["DeviceId"]}    {x["Temperature"]} °C":"Sem sensor");
+        Query("Temperatura dos discos",@"root\Microsoft\Windows\Storage","SELECT DeviceId,Temperature,Wear FROM MSFT_StorageReliabilityCounter",x=>
+            $"Disco {x["DeviceId"]}    "+(Convert.ToInt32(x["Temperature"])>0?$"{x["Temperature"]} °C":"Sem sensor")+
+            (x["Wear"]!=null&&Convert.ToDouble(x["Wear"]) is >=0 and <=100?$"    Vida estimada restante {100-Convert.ToDouble(x["Wear"]):F0}%":""));
         Query("SMART",@"root\wmi","SELECT * FROM MSStorageDriver_FailurePredictStatus",x=>
             $"{x["InstanceName"]}    "+(x["PredictFailure"] is true?"Risco de falha informado":"Sem previsão de falha"));
         double design=0;
@@ -109,13 +127,21 @@ public partial class MainWindow
     {
         var p=Page("Saúde","Saúde do PC","Confira memória, discos, bateria e falhas recentes. Recursos sem suporte aparecem como indisponíveis.");
         var report=Add(p,new TextBlock{TextWrapping=TextWrapping.Wrap,LineHeight=23});
-        ButtonFor(Bar(p),"Verificar saúde",async ()=>{
+        var checks=Bar(p);
+        ButtonFor(checks,"Verificar saúde",async ()=>{
             report.Text="Consultando o Windows…";
             report.Text=await Task.Run(HealthReport);
             return "Diagnóstico concluído sem alterar o sistema.";
         });
+        Local(checks,"Exportar relatório",()=>{
+            if(string.IsNullOrWhiteSpace(report.Text)||report.Text=="Consultando o Windows.")return "Verifique a saúde primeiro.";
+            var save=new SaveFileDialog{Filter="Texto|*.txt",FileName="Hardware-MTinoco01.txt"};
+            if(save.ShowDialog()!=true)return "Cancelado.";
+            File.WriteAllText(save.FileName,"MTinoco01    "+DateTime.Now.ToString("g")+"\n"+report.Text);
+            return "Relatório salvo.";
+        });
         var apps=Add(p,new TextBlock{TextWrapping=TextWrapping.Wrap,LineHeight=22});
-        ButtonFor(Bar(p),"Ver consumo por aplicativo",async ()=>{
+        ButtonFor(checks,"Ver consumo por aplicativo",async ()=>{
             apps.Text="Medindo CPU e memória.";
             apps.Text=await Task.Run(ProcessUsage);
             return "Maiores consumos de CPU e memória residente por aplicativo. Processos inacessíveis foram omitidos.";

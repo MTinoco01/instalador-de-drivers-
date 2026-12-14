@@ -266,3 +266,17 @@ Em Configurações, a inicialização na bandeja fica vinculada à versão selec
 ### Distribuição MSIX
 
 Empacotar.ps1 usa o SDK Windows 10.0.26100.0 e a publicação nativa validada. O parâmetro -Preview usa a prévia atual. Sem certificado, o pacote gerado serve apenas para validar a montagem. Para distribuição, informe -Version com quatro componentes, -Certificate com a impressão digital do certificado de assinatura de código do usuário e -BaseUri com o endereço HTTPS da pasta de publicação terminado em barra. Após verificar a assinatura, o script gera o arquivo GameBooster.appinstaller para checar atualizações na abertura em intervalos de 24 horas. Publique ambos no mesmo endereço, mantenha a identidade do editor e incremente a versão a cada lançamento. A instalação exige o runtime .NET Desktop 10. A remoção do MSIX usa Aplicativos instalados do Windows. A instalação do auxiliar privilegiado para drivers continua separada.
+
+### Autopilot e diagnóstico de encerramento
+
+O Autopilot é optativo e acompanha as janelas dos jogos da Central enquanto o programa estiver aberto. Perfis automáticos salvos têm preferência. O Autopilot considera bateria, temperatura e margem de memória. Para comparar perfis, usa até 24 partidas recentes do mesmo jogo. Exige duas sessões de pelo menos um minuto com FPS médio e 1% low em cada um de dois perfis. A classificação pondera estabilidade em 65% e média em 35%, limita o benefício à meta de FPS e desconta pontos por calor. Cenas e configurações diferentes podem alterar o resultado. Sem amostras suficientes, a sugestão inicial é Inteligente em condições normais.
+
+Ao fechar um jogo, o programa procura indícios de falha em eventos recentes de Aplicativo e Sistema. O relatório associa o executável à janela temporal, com amostras disponíveis dos últimos 60 segundos. Encerrar à força pode produzir um código anormal. Eventos próximos não demonstram causalidade. Ao reabrir a mesma versão, a recuperação verifica o proprietário do registro de sessão antes de desfazer mudanças pendentes. Se a recuperação não for possível, use Restaurar sessão.
+
+### Gráficos e segundo plano
+
+Na Central, selecione a meta de 60, 90, 120 ou 144 FPS. As capas da Steam usam o cache local. A análise de DLSS, FSR e XeSS identifica nomes de bibliotecas. A medição de GPU em uso associa os contadores gráficos do processo aos identificadores dos adaptadores. A análise de GameUserSettings.ini grava um arquivo .bak junto do original. Faça os ajustes gráficos no próprio jogo.
+
+Em Aplicativos e Windows, o diagnóstico mostra potenciais sobreposições, Modo de Jogo e margem de memória. A pausa do OneDrive é manual na bandeja. Para suspender uma janela compatível, marque antes de ativar e confirme a suspensão durante a sessão. Essa opção é limitada aos navegadores listados no aplicativo, Spotify e VLC. O auxiliar solicita a retomada ao restaurar, ao fechar a conexão com o Booster ou após 15 minutos. Evite suspender chamadas ou transferências. Não encerre à força o auxiliar de pausa.
+
+A tela inicial exibe indicadores de CPU, GPU e RAM e pausa as leituras quando está oculta. Configurações permite escolher a cor de destaque. Modo flutuante mostra o resumo e envia a janela principal à bandeja. Clique duas vezes no ícone para voltar.

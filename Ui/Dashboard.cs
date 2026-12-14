@@ -123,7 +123,7 @@ public partial class MainWindow
         }
         catch(Exception ex){Welcome.Text="Verificação interrompida";ScanHint.Text=ex.Message;}
         finally{
-            vendorWait=null;scanning=false;ScanLabel.Text="SCAN";ScanButton.IsEnabled=Online.IsEnabled=WebCatalog.IsEnabled=VendorOnline.IsEnabled=true;
+            vendorWait=null;scanning=false;ScanLabel.Text="Iniciar";ScanButton.IsEnabled=Online.IsEnabled=WebCatalog.IsEnabled=VendorOnline.IsEnabled=true;
             StopWaiting.Visibility=Visibility.Collapsed;
         }
     }

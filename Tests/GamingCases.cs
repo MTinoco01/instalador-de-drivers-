@@ -38,6 +38,15 @@ static class GamingCases
         var incident=new Moment(10,55,95,93,98,95,4,35,null);
         var sample=log with{Analysis=new(hist.Range(),[incident],[incident],35,0)};
         Check(SessionAnalysis.Advice(sample).Contains("VRAM")&&SessionAnalysis.Advice(sample).Contains("Disco"),"indícios durante quedas");
+        string[] profiles=["Leve","Equilibrado","Desempenho","Econômico","Extremo","Inteligente","Personalizado","Só medir","Competitivo"];
+        GameLog fast=log with{Title=game.Title,Mode=profiles[1],Average=92,Low=81};
+        GameLog unstable=fast with{Mode=profiles[2],Average=110,Low=25};
+        var runs=new[]{fast,fast,unstable,unstable};
+        Check(Autopilot.Choose(runs,game,profiles,90).Mode==1,"priorizar estabilidade");
+        Check(Autopilot.Choose(runs.Take(3),game,profiles,90).Mode==5,"não inventar perfil com dados insuficientes");
+        Check(Autopilot.Choose(runs,game,profiles,90,true).Mode==3,"autonomia");
+        Check(!Autopilot.Matches(fast with{GamePath="Outra pasta"},game),"distinguir títulos iguais");
+        Check(Autopilot.Goal(fast,60).Contains("atingida"),"meta cumprida");
         var latency=new Latency();
         latency.Add(10);latency.Add(14);latency.Add(null);latency.Add(10);
         Check(latency.Report().Contains("25")&&latency.Report().Contains("11 ms"),"perda e ping médio");

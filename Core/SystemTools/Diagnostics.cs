@@ -97,7 +97,7 @@ public static class GameBoost
     public static bool Pending=>File.Exists(FileName);
     public static GameApp[] Apps()
     {
-        int session=Process.GetCurrentProcess().SessionId;
+        int session=CurrentSession;
         var apps=new List<GameApp>();
         foreach(var p in Process.GetProcesses()) using(p)
         try
@@ -109,7 +109,8 @@ public static class GameBoost
         catch(Exception e) when(e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException){}
         return apps.OrderBy(a=>a.Name).ToArray();
     }
-    static bool Same(Process p,GameApp app)=>p.SessionId==Process.GetCurrentProcess().SessionId &&
+    static int CurrentSession {get{using var self=Process.GetCurrentProcess();return self.SessionId;}}
+    static bool Same(Process p,GameApp app)=>p.SessionId==CurrentSession &&
         p.StartTime.ToUniversalTime().Ticks==app.Started && p.ProcessName==app.Name;
     record Session(Undo[] Changes, Guid? OriginalPlan,Guid? AppliedPlan=null,int? Toast=null,int? Owner=null,long? Started=null,Guid? Transition=null);
     static readonly Guid Saver=new("a1841308-3541-4fab-bc81-f71556f20b4a");
@@ -208,6 +209,17 @@ public static class GameBoost
         Save(s with{Transition=next},true);
         SetPlan(next);
         Save(s with{AppliedPlan=next,Transition=null},true);
+    }
+    public static bool RecoverAbandoned()
+    {
+        if(!Pending)return false;
+        var session=JsonSerializer.Deserialize<Session>(File.ReadAllBytes(FileName));
+        if(session?.Owner is not int id||session.Started==null||session.Owner==Environment.ProcessId)return false;
+        try{
+            using var owner=Process.GetProcessById(id);
+            if(!owner.HasExited&&owner.StartTime.ToUniversalTime().Ticks==session.Started)return false;
+        }catch(ArgumentException){}
+        End();return true;
     }
     public static void AdjustBackground(GameApp[] apps,bool lower)
     {

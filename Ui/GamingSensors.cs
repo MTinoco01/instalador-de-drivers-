@@ -86,13 +86,13 @@ sealed class Frames : IDisposable
 
 sealed class Sensors
 {
-    public record Report(double? CpuTemp,double? GpuTemp,double? CpuMHz,double? GpuMHz,double? Power,double? Vram,double? Capacity,double? Ram,double? Usage,string Net,bool? Thermal,uint? GpuLoad,bool Direct);
+    public record Report(double? CpuTemp,double? GpuTemp,double? CpuMHz,double? GpuMHz,double? Power,double? Vram,double? Capacity,double? Ram,double? Usage,string Net,bool? Thermal,uint? GpuLoad,bool Direct,bool? PowerCap=null);
     static double? Number(string? raw)=>double.TryParse(raw,NumberStyles.Float,CultureInfo.InvariantCulture,out var n)&&double.IsFinite(n)?n:null;
     public static string F(double? n)=>n?.ToString("F0")??"—";
-    static bool failedSensor;
+    static long retrySensor;
     static double? CpuTemp()
     {
-        if(failedSensor)return null;
+        if(Environment.TickCount64<Interlocked.Read(ref retrySensor))return null;
         foreach(var scope in new[]{@"root\LibreHardwareMonitor",@"root\OpenHardwareMonitor"}){
             try{
                 using var query=new ManagementObjectSearcher(scope,"SELECT * FROM Sensor WHERE SensorType='Temperature'");
@@ -102,7 +102,7 @@ sealed class Sensors
                 if(max!=null)return max;
             }catch(Exception){}
         }
-        failedSensor=true;return null;
+        Interlocked.Exchange(ref retrySensor,Environment.TickCount64+60000);return null;
     }
     [DllImport("kernel32.dll")]
     static extern bool GlobalMemoryStatusEx([In,Out] ulong[] data);
@@ -133,7 +133,7 @@ sealed class Sensors
     public Report Read()
     {
         double? mhz=null;
-        double?[] gpu=new double?[6];
+        double?[] gpu=new double?[7];
         var (ram,usage)=Memory();
         var processors=new uint[6*Environment.ProcessorCount];
         if(CallNtPowerInformation(11,IntPtr.Zero,0,processors,processors.Length*4)==0)
@@ -152,11 +152,12 @@ sealed class Sensors
         string network="Tráfego indisponível";
         try{network=Traffic();}catch(NetworkInformationException){}
         Fan=gpu.ElementAtOrDefault(5);
-        return new(CpuTemp(),gpu[0],mhz,gpu[1],gpu[4],gpu[2],gpu[3],ram,usage,network,thermal,load,direct);
+        return new(CpuTemp(),gpu[0],mhz,gpu[1],gpu[4],gpu[2],gpu[3],ram,usage,network,thermal,load,direct,gpu.ElementAtOrDefault(6) is double powerCap?powerCap>0:null);
     }
     public static string Advice(Report r,string cpu,string gpu)
     {
         var warnings=new List<string>();
+        if(r.PowerCap==true)warnings.Add("A GPU atingiu o limite de potência configurado.");
         if(r.Thermal==true)warnings.Add("A GPU reduziu a frequência por temperatura.");
         if(r.CpuTemp>=90 || r.GpuTemp>=85)warnings.Add("Temperatura elevada. Confira ventilação e limite de FPS.");
         if(r.Usage>=85)warnings.Add("RAM acima de 85%. Revise navegadores, Docker e WSL.");

@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     bool running, pending;
     string warning="";
     ulong selectedSeen;
-    public MainWindow() { InitializeComponent(); BuildPages(); SetupNavigation(); }
+    public MainWindow() { InitializeComponent(); BuildPages(); SetupNavigation(); HomeMetrics(); }
 
     void Start(object sender,RoutedEventArgs e)
     {
@@ -34,11 +34,11 @@ public partial class MainWindow : Window
     }
     void Stop(object? sender,EventArgs e)
     {
-        timer.Stop(); try { if(ownsBoost)GameBoost.End(); } catch { MessageBox.Show("Restaure o Game Boost na próxima abertura."); }
+        timer.Stop(); ResumeApps(); try { if(ownsBoost)GameBoost.End(); } catch { MessageBox.Show("Restaure o Game Boost na próxima abertura."); }
         stop.Cancel();
         finishRecord?.Invoke();
         ShowHud(false);
-        tray?.Dispose();
+        tray?.Icon?.Dispose();tray?.Dispose();
         selectedWatch?.Dispose();
         // A leitura de revisão também usa SafeHandle. O scan encerra ao observar cancelamento.
         if (!running) watch?.Dispose();

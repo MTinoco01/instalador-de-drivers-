@@ -20,8 +20,8 @@ public partial class MainWindow
     void ToTray()
     {
         if(tray==null){
-            tray=new Forms.NotifyIcon{Icon=System.Drawing.SystemIcons.Application,Text="Game Booster · MTinoco01"};
-            void Open(){Show();WindowState=WindowState.Normal;Activate();tray.Visible=false;}
+            tray=new Forms.NotifyIcon{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)??System.Drawing.SystemIcons.Application,Text="Game Booster · MTinoco01"};
+            void Open(){if(compactFloat)ShowHud(false);Show();WindowState=WindowState.Normal;Activate();tray.Visible=false;}
             tray.DoubleClick+=(_,_)=>Open();
             var menu=new Forms.ContextMenuStrip();
             menu.Items.Add("Abrir",null,(_,_)=>Open());
@@ -32,7 +32,7 @@ public partial class MainWindow
     }
     void ShowHud(bool visible)
     {
-        if(!visible){hud?.Close();hud=null;hudText=null;return;}
+        if(!visible){compactFloat=false;hud?.Close();hud=null;hudText=null;return;}
         if(hud!=null)return;
         hudText=new TextBlock{FontSize=14,Foreground=Brushes.White,Margin=new Thickness(12,8,12,8),Text="Game Booster · aguardando dados"};
         hud=new Window{Topmost=true,ShowActivated=false,ShowInTaskbar=false,WindowStyle=WindowStyle.None,

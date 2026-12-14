@@ -14,7 +14,7 @@ public record Moment(int Second,int? Cpu,int? Gpu,int? Ram,int? Vram,int? Disk,i
         return $"{TimeSpan.FromSeconds(Second):g}    {Slow} quadros lentos    "+string.Join("    ",values);
     }
 }
-public record SessionAnalysis(FrameRange Range,Moment[] Timeline,Moment[] Incidents,double? WattsPeak,int CoolingEvents)
+public record SessionAnalysis(FrameRange Range,Moment[] Timeline,Moment[] Incidents,double? WattsPeak,int CoolingEvents,int PowerLimits=0)
 {
     public static string Advice(GameLog game){
         var points=game.Analysis?.Incidents??[];
