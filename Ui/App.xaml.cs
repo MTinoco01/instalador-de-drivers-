@@ -4,12 +4,29 @@ using System.Runtime.InteropServices;
 namespace Ui;
 public partial class App : System.Windows.Application
 {
+    // A saída de depuração não abre um console na área de trabalho.
+    internal const string DeveloperSignature = """
+        █   █ ▀▀█▀▀ ▀                     █▀▀▀█  ▄█
+        ██ ██   █                         █  ▄█   █
+        █ ▀ █   █   █ █▀▀▄ █▀▀█ █▀▀▀ █▀▀█ █ ▄ █   █
+        █   █   █   █ █  █ █  █ █    █  █ █▀  █   █
+        █   █   █   █ █  █ █▄▄█ █▄▄▄ █▄▄█ █▄▄▄█  ▄█▄
+        Tecnologia para Todos
+
+        </> Desenvolvido por MTinoco01
+        Atualizador local | Game Booster
+
+        Curioso com o código? Conheça meu GitHub
+        https://github.com/MTinoco01
+        """;
+
     protected override void OnStartup(System.Windows.StartupEventArgs e)
     {
         if(e.Args.FirstOrDefault()=="--pausa"){
             Shutdown(AppPause.Run(e.Args));
             return;
         }
+        Trace.WriteLine(DeveloperSignature);
         base.OnStartup(e);
     }
 }

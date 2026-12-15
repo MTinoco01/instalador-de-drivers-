@@ -39,6 +39,30 @@ footer{bottom:3%;padding:7px 10px 7px 15px;border-radius:14px;font-size:12px;col
 <footer><span>Protótipo · Dados simulados</span><div class="sep"></div><span>Arraste pelo título e fixe com o alfinete</span><button id="play">Voltar ao jogo <kbd>Esc</kbd></button></footer>
 <button id="back">Simulação · Abrir painel <kbd>G</kbd></button><div id="note" hidden></div>
 <script>
+// Assinatura para quem abre as ferramentas de desenvolvimento.
+(() => {
+  const amarelo = '#ffc636';
+  const arte = [
+    '█   █ ▀▀█▀▀ ▀                     █▀▀▀█  ▄█',
+    '██ ██   █                         █  ▄█   █',
+    '█ ▀ █   █   █ █▀▀▄ █▀▀█ █▀▀▀ █▀▀█ █ ▄ █   █',
+    '█   █   █   █ █  █ █  █ █    █  █ █▀  █   █',
+    '█   █   █   █ █  █ █▄▄█ █▄▄▄ █▄▄█ █▄▄▄█  ▄█▄',
+  ].join('\n');
+  const desenvolvedor = {
+    nome: 'MTinoco01',
+    github: 'https://github.com/MTinoco01',
+  };
+  console.log(
+    `%c${arte}\n%cTecnologia para Todos\n\n%c</> Desenvolvido por ${desenvolvedor.nome}%c\nAtualizador local | Game Booster\n\nCurioso com o código? Conheça meu GitHub\n${desenvolvedor.github}\n`,
+    `color:${amarelo};font-family:monospace;font-size:20px;font-weight:bold;line-height:1.05`,
+    'color:#9ca3af;font-size:12px;letter-spacing:3px',
+    `color:#000015;background:${amarelo};font-size:13px;font-weight:bold;padding:3px 10px;border-radius:4px`,
+    'color:#d1d5db;font-size:12px;line-height:1.6',
+  );
+})();
+</script>
+<script>
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 // Paisagem vetorial original que representa a partida.
 function landscape(){
