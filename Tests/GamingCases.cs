@@ -6,6 +6,16 @@ static class GamingCases
 {
     public static void Run()
     {
+        var oldUi=JsonSerializer.Deserialize<GameData>("{}")!;
+        Check(oldUi.Metrics==HudMetric.All&&!oldUi.CustomMetrics&&oldUi.UiScale==100&&oldUi.Themes.Count==0,
+            "configuração anterior abre com métricas e tamanho padrão");
+        oldUi.CustomMetrics=true;
+        oldUi.Metrics=HudMetric.Gpu|HudMetric.Ping;
+        oldUi.Themes["Teste"]=new(2,5,"#26AFDD",35,110);
+        oldUi.OverlaySurface=2;
+        var restoredUi=JsonSerializer.Deserialize<GameData>(JsonSerializer.Serialize(oldUi))!;
+        Check(restoredUi.Themes["Teste"]==oldUi.Themes["Teste"]&&restoredUi.Metrics==oldUi.Metrics&&
+            restoredUi.CustomMetrics&&restoredUi.OverlaySurface==2,"tema, métricas e fundo transparente");
         var legacy=JsonSerializer.Deserialize<PanelSpot>("""{"X":0.1,"Y":0.2,"Open":true,"Pin":true}""");
         Check(legacy is {Width:0,Height:0,Pin:true,Open:true},"layout anterior sem tamanho");
         var spot=new PanelSpot(-.05,1.1,true,true,426,232);

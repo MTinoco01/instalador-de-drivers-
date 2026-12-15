@@ -132,13 +132,17 @@ public partial class MainWindow
             scanPartial=partial || vendorStop.IsCancellationRequested;
             ScanNotes.Text=string.Join("\n",notes.Prepend($"Catálogo local · {scanLocal.Length} correspondências. Windows Update · {scanOffers.Length} ofertas."));
             ShowDrivers(devices,false);
+            if(!vendorStop.IsCancellationRequested){
+                gaming.LastScan=DateTimeOffset.Now;gaming.LastPartial=scanPartial;ScanTime();
+                try{saveGaming();}catch(Exception ex){LogFailure("Horário da verificação",ex);}
+            }
             Notify(ResultTitle.Text+" | "+Coverage.Text);
             ScanHint.Text=vendorStop.IsCancellationRequested?"Busca interrompida. Os resultados parciais foram mantidos.":
                 ScanSummary();
         }
         catch(Exception ex){
             Welcome.Text="Verificação interrompida";
-            ScanHint.Text="Verificação incompleta. "+ex.Message;
+            ScanHint.Text="Verificação incompleta. "+Explain(ex);
             if(Dashboard.Visibility==Visibility.Visible){ResultTitle.Text="Busca interrompida";ScanNotes.Text=ex.Message;}
         }
         finally{

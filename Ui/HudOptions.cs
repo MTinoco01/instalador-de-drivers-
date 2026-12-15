@@ -24,7 +24,7 @@ public partial class MainWindow
         CheckBox Option(string label,bool enabled,Action<bool> change){
             var check=Add(p,new CheckBox{Content=label,IsChecked=enabled});
             check.Click+=(_,_)=>{
-                change(check.IsChecked==true);RenderHud();
+                change(check.IsChecked==true);RenderHud();gameBar?.ApplyPresentation();
                 try{save();}catch(Exception ex){output.Text=ex.Message;}
             };
             return check;
@@ -41,6 +41,7 @@ public partial class MainWindow
         var color=Options("Cor",old.Color,"Branco","Verde","Azul","Cor do tema");
         var chart=Add(p,new CheckBox{Content="Gráfico dos últimos 120 quadros (até 50 ms)",IsChecked=old.Chart});
         var alerts=Add(p,new CheckBox{Content="Avisar sobre temperatura elevada na bandeja",IsChecked=old.Alerts});
+        syncDesign=DesignControls(p,false);
         var info=Add(p,new TextBlock());
         var opacity=Add(p,new Slider{Minimum=40,Maximum=100,Value=Math.Clamp(old.Opacity,40,100),TickFrequency=5,IsSnapToTickEnabled=true});
         var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(400)};
@@ -57,7 +58,7 @@ public partial class MainWindow
             data.Hud=hudStyle=new(data.CompactStats?1:mode.SelectedIndex,corner.SelectedIndex,size.SelectedIndex,color.SelectedIndex,
                 (int)opacity.Value,chart.IsChecked==true,alerts.IsChecked==true);
             info.Text=$"Opacidade    {hudStyle.Opacity}%";
-            RenderHud();gameBar?.ApplyPresentation();
+            syncDesign();RenderHud();gameBar?.ApplyPresentation();
             if(persist){timer.Stop();timer.Start();}
         }
         hudOpacity=opacity;hudChart=chart;updateHud=()=>Change();
@@ -100,14 +101,20 @@ public partial class MainWindow
     void RenderHud()
     {
         if(hud==null||hudText==null)return;
+        if(!Equals(hud.Tag,gaming.OverlaySurface)){
+            hud.Tag=gaming.OverlaySurface;
+            hud.Background=Backdrop(gaming.OverlaySurface);
+            hudText.Effect=Shadow(gaming.OverlaySurface);
+        }
         hud.Opacity=hudStyle.Opacity/100d*(gaming.AutoFade&&ownsBoost&&hudWarning.Length==0?.78:1);
         hudText.FontSize=11+3*hudStyle.Size;
         hudText.MaxWidth=gaming.CompactStats?SystemParameters.WorkArea.Width*.96:Math.Min(750,SystemParameters.WorkArea.Width*.8);
         hudText.TextWrapping=gaming.CompactStats?TextWrapping.NoWrap:TextWrapping.Wrap;
         hudText.Foreground=hudWarning.Length>0?Brushes.Salmon:hudStyle.Color switch{1=>Brushes.LightGreen,2=>Brushes.SkyBlue,3=>Appearance.Accent,_=>Brushes.White};
-        var line=gaming.CompactStats?hudCompact:hudLines[hudStyle.Mode];
+        var line=gaming.CustomMetrics&&hudStyle.Mode!=0?Values(gaming.Metrics):
+            gaming.CompactStats?hudCompact:hudLines[hudStyle.Mode];
         hudText.Text=(string.IsNullOrWhiteSpace(line)?"Aguardando dados":line)+(hudWarning.Length>0?"\n"+hudWarning:"");
-        hudGraph.Visibility=!gaming.CompactStats&&hudStyle.Mode==2&&hudStyle.Chart&&hudTimes.Length>1?Visibility.Visible:Visibility.Collapsed;
+        hudGraph.Visibility=gaming.Metrics.HasFlag(HudMetric.Fps)&&!gaming.CompactStats&&hudStyle.Mode==2&&hudStyle.Chart&&hudTimes.Length>1?Visibility.Visible:Visibility.Collapsed;
         if(hudGraph.Visibility==Visibility.Visible){
             hudGraph.Margin=new Thickness(12,0,12,8);hudGraph.Height=38;hudGraph.Width=240;
             hudGraph.Stroke=hudText.Foreground;hudGraph.StrokeThickness=1.5;

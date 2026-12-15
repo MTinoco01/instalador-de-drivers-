@@ -86,6 +86,8 @@ public partial class MainWindow
             public readonly Viewbox PreviewBox=new(){StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(14,0,14,10)};
             public readonly ScrollViewer Details=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Margin=new Thickness(0,0,5,5)};
             public Button Expand=null!;
+            public DockPanel Header=null!;
+            public Border? Grip;
             public bool Expanded;
             public string View="full";
             public Dictionary<string,PanelSize> Sizes=[];
@@ -159,7 +161,7 @@ public partial class MainWindow
             var layer=new Grid{Children={box}};
             var card=Box(layer);card.Width=318;card.Height=height;card.LayoutTransform=new ScaleTransform(scale,scale);
             canvas.Children.Add(card);widgets[id]=w=new(id,card,body,icon,pin,hide,height);
-            w.Expand=expand;
+            w.Header=header;w.Expand=expand;
             w.Preview.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding("Text"){Source=w.Mini});
             w.Preview.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=w.Mini});
             w.PreviewBox.Child=w.Preview;
@@ -177,6 +179,9 @@ public partial class MainWindow
                 var p=e.GetPosition(canvas);
                 var x=p.X-start.X;var y=p.Y-start.Y;
                 if(data.SnapPanels && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)){
+                    double Edge(double position,double limit)=>Math.Abs(position)<8*scale?0:Math.Abs(position-limit)<8*scale?limit:position;
+                    x=Edge(x,area.Width-card.Width*scale);
+                    y=Edge(y,area.Height-card.Height*scale);
                     foreach(var other in widgets.Values.Where(v=>v!=w&&v.Open)){
                         var a=Canvas.GetLeft(other.Card);var b=Canvas.GetTop(other.Card);
                         var right=a+other.Card.Width*scale;var bottom=b+other.Card.Height*scale;
@@ -226,6 +231,11 @@ public partial class MainWindow
                     "line"=>86,"pin"=>98,"fps"=>108,"summary"=>154,_=>w.DefaultHeight};
             }
             w.Preview.MaxWidth=single?double.PositiveInfinity:Math.Max(180,w.Card.Width-32);
+            bool clean=!Editing&&(data.HideChrome||data.OverlaySurface==2);
+            w.Header.Visibility=clean?Visibility.Collapsed:Visibility.Visible;
+            if(w.Grip!=null)w.Grip.Visibility=Editing?Visibility.Visible:Visibility.Collapsed;
+            w.Card.BorderThickness=new Thickness(clean?0:1);
+            if(w.Id!="Ajustes")w.Card.Background=Backdrop(data.OverlaySurface);
             w.Card.Opacity=w.Id=="Ajustes"?1:Math.Clamp(data.Hud.Opacity,40,100)/100d;
         }
         static void Move(Widget w,double x,double y){
@@ -250,7 +260,7 @@ public partial class MainWindow
                 if(dx==1&&dy==1){
                     var grip=new System.Windows.Shapes.Path{Data=Geometry.Parse("M1,9 L9,1 M6,9 L9,6"),
                         Stroke=dim,StrokeThickness=1.4,Opacity=.65,IsHitTestVisible=false};
-                    handle.Child=grip;
+                    w.Grip=handle;handle.Child=grip;
                 }
                 Point start=default;
                 Rect original=default;
@@ -306,7 +316,7 @@ public partial class MainWindow
             if(widgets["Áudio"] is {Open:true} audio && (!pinsOnly||audio.Pin)){loadAudio?.Invoke();nextAudio=Environment.TickCount64+2500;}
             if(pinsOnly){Tick();Collapse();return;}
             shell.Show();shell.Activate();shell.UpdateLayout();
-            if(!data.LightMonitoring&&SystemParameters.ClientAreaAnimation)strip.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.4,1,TimeSpan.FromMilliseconds(140)));
+            if(main.Motion)strip.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.4,1,TimeSpan.FromMilliseconds(140)));
             foreach(var item in new[]{strip,foot})Canvas.SetLeft(item,(area.Width-item.ActualWidth*scale)/2);
             Canvas.SetTop(strip,12*scale);Canvas.SetTop(foot,area.Height-foot.ActualHeight*scale-14*scale);
             Tick();

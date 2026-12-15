@@ -19,7 +19,7 @@
       <Grid>
        <Ellipse Margin="4" Stroke="{DynamicResource HighlightSurface}"/>
        <Ellipse Margin="15" Fill="{DynamicResource SideSurface}" Stroke="{DynamicResource HighlightSurface}" StrokeThickness="2"/>
-       <Ellipse Margin="29" Stroke="{DynamicResource HighlightButton}" StrokeThickness="16"><Ellipse.Effect><DropShadowEffect Color="{DynamicResource ScanGlow}" ShadowDepth="0" BlurRadius="29" Opacity=".74"/></Ellipse.Effect></Ellipse>
+       <Ellipse Margin="29" Stroke="{DynamicResource HighlightButton}" StrokeThickness="16"><Ellipse.Effect><DropShadowEffect Color="{DynamicResource ScanGlow}" ShadowDepth="0" BlurRadius="29" Opacity="{DynamicResource GlowOpacity}"/></Ellipse.Effect></Ellipse>
        <Ellipse x:Name="ring" Margin="29" StrokeThickness="13" StrokeDashArray="22.9 0.38" RenderTransformOrigin=".5,.5">
         <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform>
         <Ellipse.Stroke><LinearGradientBrush><GradientStop Color="{DynamicResource ScanGlow}"/><GradientStop Color="{DynamicResource ScanMiddle}" Offset=".55"/><GradientStop Color="{DynamicResource ScanEnd}" Offset="1"/></LinearGradientBrush></Ellipse.Stroke>
@@ -37,7 +37,7 @@
        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="Fill" Value="{DynamicResource AccentHover}"/><Setter TargetName="ring" Property="Stroke" Value="{DynamicResource AccentEdge}"/></Trigger>
        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="face" Property="Stroke" Value="White"/></Trigger>
        <Trigger Property="IsPressed" Value="True"><Setter TargetName="face" Property="Fill" Value="{DynamicResource AccentPressed}"/></Trigger>
-       <Trigger Property="IsEnabled" Value="False"><Trigger.EnterActions><BeginStoryboard x:Name="spin"><Storyboard><DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="-90" To="270" Duration="0:0:3" RepeatBehavior="Forever"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><RemoveStoryboard BeginStoryboardName="spin"/></Trigger.ExitActions></Trigger>
+       <Trigger Property="Tag" Value="spin"><Trigger.EnterActions><BeginStoryboard x:Name="spin"><Storyboard><DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="-90" To="270" Duration="0:0:3" RepeatBehavior="Forever"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><RemoveStoryboard BeginStoryboardName="spin"/></Trigger.ExitActions></Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate></Button.Template>
      <TextBlock x:Name="ScanLabel" Text="SCAN" FontSize="43" FontWeight="Light" Foreground="White"/>
@@ -46,6 +46,7 @@
    <StackPanel Grid.Row="2" Margin="24,0,24,14">
     <CheckBox x:Name="Online" IsChecked="True" Content="Pesquisa online" HorizontalAlignment="Center"/>
     <TextBlock Text="A Microsoft recebe IDs de hardware e os fabricantes recebem consultas por modelo e sistema. Desmarque para buscar só neste PC." TextAlignment="Center" TextWrapping="Wrap" Foreground="#C2BEC8" FontSize="13" Margin="0,8,0,0"/>
+    <TextBlock x:Name="LastCheck" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Highlight}" FontSize="12" Margin="0,4,0,0"/>
     <TextBlock Text="O SCAN não instala drivers." TextAlignment="Center" Foreground="#ABA7B1" FontSize="13" Margin="0,4,0,0"/>
    </StackPanel>
   </Grid>
@@ -58,7 +59,7 @@
       <Button x:Name="Rescan" Style="{StaticResource Primary}" Click="RunScan" Content="Novo scan" VerticalAlignment="Center"/>
      </StackPanel>
      <StackPanel>
-      <TextBlock Text="DRIVERS" Foreground="{DynamicResource Highlight}" FontWeight="SemiBold" FontSize="12"/>
+      <TextBlock x:Name="ResultsStamp" Text="DRIVERS" Foreground="{DynamicResource Highlight}" FontWeight="SemiBold" FontSize="12"/>
       <TextBlock x:Name="ResultTitle" FontSize="25" FontWeight="SemiBold" Margin="0,3,0,0"/>
      </StackPanel>
     </DockPanel>

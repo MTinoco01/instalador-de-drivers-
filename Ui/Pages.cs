@@ -47,7 +47,7 @@ public partial class MainWindow
             if(scanning && action.HasValue){output.Text="Aguarde o fim do SCAN.";return;}
             busy=true;b.IsEnabled=false;activity.Visibility=Visibility.Visible;output.Text="Em andamento · "+name;
             try{output.Text=await run();}
-            catch(Exception ex){LogFailure(name,ex);output.Text="Operação interrompida · "+ex.Message;}
+            catch(Exception ex){LogFailure(name,ex);output.Text=Explain(ex);}
             finally{busy=false;b.IsEnabled=true;activity.Visibility=Visibility.Collapsed;}
         };
     }
@@ -76,6 +76,7 @@ public partial class MainWindow
     {
         var layout=new DockPanel();
         Content=null;Content=layout;
+        InstallSurfaces(layout);
         Appearance.Frame(this);
         output.SetResourceReference(Control.BackgroundProperty,"PanelSurface");
         DockPanel.SetDock(output,Dock.Bottom);output.Margin=new Thickness(12,0,12,12);
@@ -254,7 +255,10 @@ public partial class MainWindow
     }
     void SettingsPage()
     {
-        var p=Page("Configurações","Preferências locais","As verificações de segurança se aplicam aos dois perfis.");
+        var panel=Page("Configurações","Configurações","");
+        Personalize(panel);
+        var p=new StackPanel();
+        Add(panel,new Expander{Header="Verificação de drivers e ferramentas",Content=p});
         var tools=new WrapPanel();
         Add(p,new Expander{Header="Ferramentas de drivers",Content=tools});
         Add(tools,new Button{Content="Dispositivos"}).Click+=GoDevices;
@@ -269,7 +273,6 @@ public partial class MainWindow
         Local(bar,"Salvar",()=>{prefs.Order=(Preference)order.SelectedIndex;prefs.AutoScan=auto.IsChecked==true;prefs.ShowIgnored=show.IsChecked==true;prefs.Save();return "Preferências salvas.";});
         Local(bar,"Recomendado",()=>{order.SelectedIndex=0;auto.IsChecked=true;show.IsChecked=false;return "Clique em Salvar para aplicar.";});
         Local(bar,"Cancelar alterações",()=>{order.SelectedIndex=(int)prefs.Order;auto.IsChecked=prefs.AutoScan;show.IsChecked=prefs.ShowIgnored;return "Alterações descartadas.";});
-        Personalize(p);
         LabelLine(p,"A API é opcional. A interface consulta o SQLite diretamente. Execute CatalogService.exe para servir manifestos em http://127.0.0.1:47831.");
     }
 }

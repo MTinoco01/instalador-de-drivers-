@@ -8,6 +8,32 @@
   <SolidColorBrush x:Key="HighlightButton" Color="#911C2D"/>
   <SolidColorBrush x:Key="SystemAccentColorPrimaryBrush" Color="#E65963"/>
   <Style TargetType="Window"><Setter Property="Background" Value="{DynamicResource PageSurface}"/><Setter Property="Foreground" Value="#F4F2F3"/></Style>
+  <Style TargetType="ScrollBar">
+   <Setter Property="Width" Value="10"/><Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+    <Grid Background="Transparent">
+     <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}" IsEnabled="{TemplateBinding IsEnabled}">
+      <Track.DecreaseRepeatButton><RepeatButton x:Name="decrease" Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+      <Track.Thumb><Thumb x:Name="thumb" Background="#646571" MinHeight="18">
+       <Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="bar" Width="5" Margin="1" Background="{TemplateBinding Background}" CornerRadius="3"/><ControlTemplate.Triggers>
+        <DataTrigger Binding="{Binding Orientation,RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="Horizontal"><Setter TargetName="bar" Property="Width" Value="Auto"/><Setter TargetName="bar" Property="Height" Value="5"/></DataTrigger>
+       </ControlTemplate.Triggers></ControlTemplate></Thumb.Template>
+      </Thumb></Track.Thumb>
+      <Track.IncreaseRepeatButton><RepeatButton x:Name="increase" Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+     </Track>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="Orientation" Value="Horizontal">
+      <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+      <Setter TargetName="thumb" Property="MinHeight" Value="0"/><Setter TargetName="thumb" Property="MinWidth" Value="18"/>
+      <Setter TargetName="decrease" Property="Command" Value="ScrollBar.PageLeftCommand"/>
+      <Setter TargetName="increase" Property="Command" Value="ScrollBar.PageRightCommand"/>
+     </Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="thumb" Property="Background" Value="{DynamicResource Highlight}"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+   <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Width" Value="Auto"/><Setter Property="Height" Value="10"/></Trigger></Style.Triggers>
+  </Style>
   <Style TargetType="CheckBox">
    <Setter Property="Foreground" Value="#E5E5EC"/>
    <Setter Property="VerticalContentAlignment" Value="Center"/>

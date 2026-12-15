@@ -11,20 +11,13 @@ public partial class MainWindow
     GameData gaming=new();
     Action saveGaming=()=>{};
     readonly List<string> events=[];
-    record Backup(int Theme,HudOptions Hud,Dictionary<string,GameRule> Rules,List<string> Favorites,int Accent=0,Dictionary<string,int>? Targets=null);
+    record Backup(int Theme,HudOptions Hud,Dictionary<string,GameRule> Rules,List<string> Favorites,int Accent=0,Dictionary<string,int>? Targets=null,ThemePreset? Look=null);
     void Personalize(Panel panel)
     {
-        LabelLine(panel,"Aparência e inicialização");
-        var theme=Add(panel,new ComboBox{ItemsSource=new[]{"Grafite","Azul noturno","Preto AMOLED"},SelectedIndex=Math.Clamp(gaming.Theme,0,2)});
-        var color=Add(panel,new ComboBox{ItemsSource=new[]{"Destaque rubi","Destaque azul","Destaque violeta","Destaque verde"},SelectedIndex=Math.Clamp(gaming.Accent,0,3)});
-        void Apply()=>Appearance.Apply(theme.SelectedIndex,color.SelectedIndex);
-        Apply();
-        color.SelectionChanged+=(_,_)=>{
-            try{gaming.Accent=color.SelectedIndex;Apply();saveGaming();}catch(Exception ex){output.Text=ex.Message;}
-        };
-        theme.SelectionChanged+=(_,_)=>{
-            try{gaming.Theme=theme.SelectedIndex;Apply();saveGaming();}catch(Exception ex){output.Text=ex.Message;}
-        };
+        AppearanceSettings(panel);
+        var body=new StackPanel();
+        Add(panel,new Expander{Header="Inicialização, perfis e registros",Content=body});
+        panel=body;
         const string path=@"Software\Microsoft\Windows\CurrentVersion\Run",name="MTinoco01 Game Booster";
         string command=$"\"{Environment.ProcessPath}\" --tray";
         var actions=Bar(panel);
@@ -42,7 +35,7 @@ public partial class MainWindow
         Local(actions,"Exportar perfis",()=>{
             var dialog=new SaveFileDialog{Filter="Configurações|*.json",FileName="Perfis-MTinoco01.json"};
             if(dialog.ShowDialog()!=true)return "Cancelado.";
-            File.WriteAllBytes(dialog.FileName,JsonSerializer.SerializeToUtf8Bytes(new Backup(gaming.Theme,gaming.Hud,gaming.Rules,gaming.Favorites,gaming.Accent,gaming.Targets)));
+            File.WriteAllBytes(dialog.FileName,JsonSerializer.SerializeToUtf8Bytes(new Backup(gaming.Theme,gaming.Hud,gaming.Rules,gaming.Favorites,gaming.Accent,gaming.Targets,CurrentTheme())));
             return "Perfis, favoritos e painel exportados. O arquivo inclui caminhos locais dos jogos.";
         });
         Local(actions,"Importar perfis",()=>{
@@ -60,8 +53,9 @@ public partial class MainWindow
             gaming.Favorites=library.Where(g=>backup.Favorites.Contains(g.Path)).Select(g=>g.Path).ToList();
             if(backup.Targets!=null)foreach(var game in library)
                 if(backup.Targets.TryGetValue(game.Path,out var fps)&&fps is 60 or 90 or 120 or 144)gaming.Targets[game.Path]=fps;
-            color.SelectedIndex=Math.Clamp(backup.Accent,0,3);
-            gaming.Theme=backup.Theme;gaming.Hud=backup.Hud;saveGaming();theme.SelectedIndex=backup.Theme;
+            gaming.Hud=backup.Hud;
+            loadTheme(backup.Look??new(backup.Theme,Math.Clamp(backup.Accent,0,3),gaming.CustomColor,gaming.Glow,gaming.UiScale));
+            saveGaming();
             return "Importado. Reabra o programa para atualizar o painel e a central.";
         });
         var list=Add(panel,new ListBox{MaxHeight=180,Visibility=Visibility.Collapsed});

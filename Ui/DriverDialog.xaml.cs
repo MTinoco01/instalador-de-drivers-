@@ -69,7 +69,7 @@ internal partial class DriverDialog : Window
         var summary=extraction?"Não foi possível extrair o pacote":"Operação interrompida";
         string explanation=extraction?
             "A verificação do pacote foi interrompida antes da instalação. Procure outra versão no Windows Update ou no site do fabricante.":
-            ex.Message;
+            MainWindow.Explain(ex);
         new DriverDialog(owner,name,operation,summary,explanation,$"{ex.GetType().Name}\n{ex.Message}",
             error.HasValue?$"Código {error}":null,true,extraction).ShowDialog();
     }

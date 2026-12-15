@@ -23,8 +23,21 @@ public record PanelSpot(double X,double Y,bool Open,bool Pin,double Width=0,doub
 {
     public Dictionary<string,PanelSize>? Views {get;init;}
 }
+public record ThemePreset(int Theme,int Accent,string Hex,int Glow,int Scale);
+[Flags]
+public enum HudMetric { Fps=1, Low=2, Cpu=4, Gpu=8, Ram=16, Vram=32, Temperature=64, Ping=128, All=255 }
 public class GameData
 {
+    public string CustomColor {get;set;}="#38BDF8";
+    public int Glow {get;set;}=70;
+    public int UiScale {get;set;}=100;
+    public Dictionary<string,ThemePreset> Themes {get;set;}=new();
+    public DateTimeOffset? LastScan {get;set;}
+    public bool LastPartial {get;set;}
+    public int OverlaySurface {get;set;}=1;
+    public bool HideChrome {get;set;}=true;
+    public bool CustomMetrics {get;set;}
+    public HudMetric Metrics {get;set;}=HudMetric.All;
     public Dictionary<string,Dictionary<string,PanelSpot>> Panels {get;set;}=new();
     public bool CompactPins {get;set;}
     public bool LightMonitoring {get;set;}
@@ -51,7 +64,11 @@ public class GameData
     {
         if(!File.Exists(Location))return new();
         var data=JsonSerializer.Deserialize<GameData>(File.ReadAllBytes(Location))??throw new InvalidDataException();
-        data.Panels??=new();
+        data.Panels??=new();data.Themes??=new();
+        data.Metrics&=HudMetric.All;
+        if(data.Metrics==0)data.Metrics=HudMetric.All;
+        data.OverlaySurface=Math.Clamp(data.OverlaySurface,0,2);
+        data.Hud??=new();
         if(data.Targets==null||data.Favorites==null||data.Connections==null||data.Covers==null||data.Launchers==null||data.Added==null||data.Rules==null||data.History==null||data.Rules.Values.Any(r=>r==null||r.Mode is <0 or >8)||
             data.History.Any(h=>h?.Apps==null)||data.Added.Any(g=>string.IsNullOrWhiteSpace(g?.Path)||!g.FileOnly))throw new InvalidDataException();
         return data;
@@ -94,6 +111,12 @@ public class GameData
                         var cache=Path.Combine(steam,"appcache","librarycache");
                         art=new[]{Path.Combine(cache,id.ToString(),"library_600x900.jpg"),Path.Combine(cache,id+"_library_600x900.jpg"),
                             Path.Combine(cache,id.ToString(),"header.jpg")}.FirstOrDefault(File.Exists);
+                        if(art==null)Try(()=>{
+                            var folder=Path.Combine(cache,id.ToString());
+                            art=Directory.EnumerateFiles(folder,"*.jpg",new EnumerationOptions{
+                                RecurseSubdirectories=true,MaxRecursionDepth=1,AttributesToSkip=FileAttributes.ReparsePoint})
+                                .Take(80).FirstOrDefault(path=>Path.GetFileName(path).Contains("600x900",StringComparison.OrdinalIgnoreCase));
+                        });
                     }
                     Add(Field(body,"name"),"Steam",Path.Combine(root,"steamapps","common",dir),art);
                 });

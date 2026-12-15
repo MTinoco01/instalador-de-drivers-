@@ -14,7 +14,15 @@ internal static class Appearance
     static Color Blend(Color a,Color b,double t)=>Color.FromRgb(
         (byte)Math.Round(a.R+(b.R-a.R)*t),(byte)Math.Round(a.G+(b.G-a.G)*t),(byte)Math.Round(a.B+(b.B-a.B)*t));
 
-    internal static void Apply(int theme,int accent){
+    internal static bool ValidHex(string? value)=>value is {Length:7}&&value[0]=='#'&&value.Skip(1).All(Uri.IsHexDigit);
+    internal static Color WindowsColor(){
+        if(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM","AccentColor",null) is int n)
+            return Color.FromRgb((byte)n,(byte)(n>>8),(byte)(n>>16));
+        var c=SystemParameters.WindowGlassColor;
+        return Color.FromRgb(c.R,c.G,c.B);
+    }
+    internal static void Apply(int theme,int accent,string custom,int intensity){
+        var strength=Math.Clamp(intensity,0,100)/100d;
         var resources=Application.Current.Resources;
         var (text,bright,button)=accent switch{
             1=>("#91D4FF","#3BAAFF","#165BA6"),
@@ -28,7 +36,17 @@ internal static class Appearance
             _=>("#0B0B0E","#17171B","#101013")
         };
         var page=Hex(background);var tile=Hex(panel);var glow=Hex(bright);var action=Hex(button);
-        Accent.Color=Hex(text);Primary.Color=action;
+        var ink=Hex(text);
+        if(accent is 4 or 5){
+            glow=accent==4?WindowsColor():Hex(ValidHex(custom)?custom:"#38BDF8");
+            static double Light(Color c)=>.2126*c.R+.7152*c.G+.0722*c.B;
+            ink=Light(glow)<177?Blend(glow,Colors.White,(177-Light(glow))/(255-Light(glow))):glow;
+            action=Light(glow)>97?Blend(Colors.Black,glow,97/Light(glow)):glow;
+            if(Light(action)<50)action=Blend(action,Colors.White,.21);
+            if(Light(glow)<60)glow=Blend(glow,Colors.White,.32);
+        }
+        Accent.Color=ink;Primary.Color=action;
+        resources["GlowOpacity"]=strength;
         Selected.Color=Blend(tile,action,.38);
         Emblem.Color=Blend(tile,action,.67);
         Overlay.Color=Color.FromArgb(250,tile.R,tile.G,tile.B);
@@ -42,7 +60,7 @@ internal static class Appearance
         Set("RaisedSurface",Blend(tile,Colors.White,.065));
         Set("MutedEdge",Blend(tile,Colors.White,.14));
         Set("ScanTick",Blend(tile,glow,.37));
-        resources["ScanCenter"]=theme==2?page:Blend(page,action,.25);
+        resources["ScanCenter"]=theme==2?page:Blend(page,action,.36*strength);
         resources["PageColor"]=page;
         resources["ScanGlow"]=glow;
         resources["ScanMiddle"]=Blend(glow,action,.72);

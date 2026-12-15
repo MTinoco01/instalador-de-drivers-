@@ -1,5 +1,13 @@
 # Atualizador para Windows 10 e 11
 
+## Aparência e jogos
+
+- **Configurações | Aparência** permite escolher o fundo e o destaque, acompanhar a cor do Windows ou informar RGB e hexadecimal. O brilho e a escala mudam ao mover as barras. A escala se adapta ao espaço da janela. Digite um nome em **Meus temas** e use **Salvar tema** para reutilizar a combinação.
+- O início mostra as últimas 30 amostras de uso e a data da última verificação concluída. Uma consulta com fontes indisponíveis recebe a indicação **Parcial**. Os gráficos pausam quando o início fica oculto.
+- Os cartões do Game Booster priorizam favoritos e partidas recentes. Clique no cartão para abrir o perfil. As capas vêm do arquivo escolhido, do cache local da Steam ou de imagens reconhecidas na pasta do jogo. Na ausência de capa, o cartão mostra um controle.
+- Abra **Ctrl + Alt + G | Ajustes | Fundo e métricas** para selecionar os dados e testar fundos. **Vidro** usa um degradê translúcido. **Sem fundo** mantém as alças durante a edição e oculta a moldura ao voltar ao jogo. Para recuperar a seleção original, use **Restaurar métricas do modo**. Segure Shift ao arrastar para ignorar o encaixe nas bordas e nos painéis.
+- A tela de abertura e as transições respeitam a preferência de animações do Windows. Durante uma partida, a interface reduz efeitos e oculta os avisos flutuantes comuns. A central de notificações continua disponível.
+
 ## Comece pelo SCAN
 
 Abra **Abrir.cmd** e clique em **SCAN**. A lista reúne as fontes por dispositivo e mostra **Instalada**, **Mais recente** e a ação na mesma linha. As atualizações aparecem primeiro. O campo **Buscar** aceita nome, identificador da instância, fornecedor e versão. **Novo scan** repete a busca.

@@ -28,6 +28,9 @@ public partial class MainWindow : Window
     {
         try { watch=DeviceWatch.Open(); }
         catch (Exception ex) { warning="Monitoramento periódico. "+ex.Message; }
+        void Pace()=>timer.Interval=TimeSpan.FromMilliseconds(
+            (!IsVisible||WindowState==WindowState.Minimized)&&!ownsBoost&&gameBar==null&&hud==null?1600:500);
+        StateChanged+=(_,_)=>Pace();IsVisibleChanged+=(_,_)=>Pace();Pace();
         timer.Tick+=Tick;
         timer.Start();
         Pages.SelectedItem=Home;

@@ -80,7 +80,9 @@ public partial class MainWindow
         choices.ItemsSource=scanLocal;
         choices.SelectedIndex=scanLocal.Length>0?0:-1;
         StartPanel.Visibility=Visibility.Collapsed;
+        bool entering=Dashboard.Visibility!=Visibility.Visible;
         Dashboard.Visibility=Visibility.Visible;
+        if(entering&&Motion)Reveal(Dashboard,235);
         Findings.IsEnabled=!searching;
         RenderFindings();
     }

@@ -261,7 +261,10 @@ public partial class MainWindow
             target.IsEnabled=auto.IsEnabled=mode!=0;
             quiet.IsEnabled=background.IsEnabled=mode!=7;
             custom.Visibility=mode==6?Visibility.Visible:Visibility.Collapsed;
-            if(mode==0 && settings.Parent is Expander drawer)drawer.IsExpanded=true;
+            if(settings.Parent is Expander drawer){
+                if(mode==0)drawer.IsExpanded=true;
+                else if(!drawer.IsKeyboardFocusWithin)drawer.IsExpanded=false;
+            }
             Render();
         }
         profile.SelectionChanged+=(_,_)=>Mode();
@@ -305,6 +308,7 @@ public partial class MainWindow
             RenderHud();
         }
         DisplayReadings();
+        var shelf=Add(page,new StackPanel{Visibility=Visibility.Collapsed});
         var games=Drawer("Meus jogos","\uE7FC");
         var history=Drawer("Partidas e relatórios","\uE9D2");
         var more=Drawer("Ferramentas e preferências","\uE713");
@@ -325,6 +329,7 @@ public partial class MainWindow
         var banner=Add(games,new DockPanel());
         var cover=Add(banner,new Image{Width=100,Height=120,Stretch=Stretch.Uniform});
         var gameInfo=Add(banner,new TextBlock{TextWrapping=TextWrapping.Wrap,LineHeight=23,VerticalAlignment=VerticalAlignment.Center});
+        cover.IsVisibleChanged+=(_,_)=>{if(cover.IsVisible&&gameList.SelectedItem is GameEntry item)_=Artwork(cover,item);};
         var playBar=Bar(games);
         var ruleText=Add(games,new TextBlock{TextWrapping=TextWrapping.Wrap});
         var automatic=Add(games,new CheckBox{Content="Ativar o perfil salvo ao detectar este jogo e restaurar ao sair"});
@@ -403,9 +408,11 @@ public partial class MainWindow
         };
         NetworkTools(networkPanel,data,SaveData);
         ConfigureHud(overlaySettings,data,SaveData);
+        history.IsVisibleChanged+=(_,_)=>{if(history.IsVisible)Reports();};
         onlySelected.Click+=(_,_)=>Reports();
         void Reports()
         {
+            if(!history.IsVisible)return;
             var logs=data.History.AsEnumerable().Reverse().ToArray();
             if(logs.FirstOrDefault() is {} recent){
                 reportCard.Text=GameSummaryText.Report(recent);
@@ -487,11 +494,11 @@ public partial class MainWindow
         void Inspect()
         {
             useSuggestion.IsEnabled=gameList.SelectedItem!=null&&!GameBoost.Pending;
-            if(gameList.SelectedItem is not GameEntry g){gameInfo.Text="";cover.Source=null;return;}
+            if(gameList.SelectedItem is not GameEntry g){gameInfo.Text="";cover.Source=null;cover.Tag=null;return;}
             goal.SelectedIndex=Math.Max(0,Array.IndexOf(targets,data.Targets.GetValueOrDefault(g.Path,60)));
             gameInfo.Text=GameSummary(data,g);
-            cover.Source=LocalCover(data.Covers.GetValueOrDefault(g.Path))??LocalCover(g.Artwork);
-            cover.Visibility=cover.Source==null?Visibility.Collapsed:Visibility.Visible;
+            cover.Source=null;cover.Tag=null;cover.Width=0;
+            if(cover.IsVisible)_=Artwork(cover,g);
             if(onlySelected.IsChecked==true)Reports();
             var saved=data.Rules.GetValueOrDefault(g.Path);
             var rec=Suggestion(g);useSuggestion.Content="Usar perfil "+modes[rec.Mode];useSuggestion.ToolTip=rec.Reason;
@@ -504,6 +511,7 @@ public partial class MainWindow
             library=data.Added.Concat(stores).Concat(detected).DistinctBy(g=>g.Path,StringComparer.OrdinalIgnoreCase).ToArray();
             gameList.ItemsSource=library.OrderByDescending(x=>data.Favorites.Contains(x.Path)).ThenBy(x=>x.Title).ToArray();
             gameList.SelectedItem=library.FirstOrDefault(g=>g.Path==path)??gameList.Items.Cast<GameEntry>().FirstOrDefault();
+            Shelf(shelf,gameList,(Expander)games.Parent);
             if(library.Length==0)ruleText.Text="Nenhum jogo detectado. Adicione o executável.";
         }
         async Task<string> DiscoverGames()
@@ -592,8 +600,16 @@ public partial class MainWindow
             useSuggestion.IsEnabled=!pending&&gameList.SelectedItem!=null;
             hint.Visibility=pending?Visibility.Collapsed:Visibility.Visible;
             columns.Visibility=pending?Visibility.Collapsed:Visibility.Visible;
-            if(!data.LightMonitoring&&active!=(hero.Background==activeBackground)&&SystemParameters.ClientAreaAnimation)
-                hero.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.55,1,TimeSpan.FromMilliseconds(240)));
+            if(active!=(hero.Background==activeBackground)&&page.IsVisible&&!data.LightMonitoring&&SystemParameters.ClientAreaAnimation){
+                Reveal(hero,230);
+                if(active&&data.Glow>0){
+                    var effect=new System.Windows.Media.Effects.DropShadowEffect{ShadowDepth=0,BlurRadius=24,Color=green.Color,Opacity=0};
+                    hero.Effect=effect;
+                    var flash=new System.Windows.Media.Animation.DoubleAnimation(.75*data.Glow/100d,0,TimeSpan.FromMilliseconds(560));
+                    flash.Completed+=(_,_)=>{if(hero.Effect==effect)hero.Effect=null;};
+                    effect.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.OpacityProperty,flash);
+                }
+            }
             hero.Background=active?activeBackground:idleBackground;
             emblem.Background=active?activeIcon:idleIcon;
             hero.BorderBrush=emblem.BorderBrush=caption.Foreground=active?green:accent;
@@ -655,11 +671,11 @@ public partial class MainWindow
             var exit=exitWatch?.Read();exitWatch?.Dispose();exitWatch=null;
             var analysis=recorder?.Finish(frames.Stats);recorder=null;
             frames.Dispose();frames=null;UpdateCapture();
-            quick.Text=brief=full=hudWarning=hudCompact="";hudLines=["","",""];hudTimes=[];DisplayReadings();
+            readings.Clear();quick.Text=brief=full=hudWarning=hudCompact="";hudLines=["","",""];hudTimes=[];DisplayReadings();
             data.History.Add(new(started,title,usedMode,(int)(DateTimeOffset.Now-started).TotalSeconds,affected,avg,low,cpuPeak,gpuPeak,ramPeak,vramPeak,traffic,cpuSamples>0?cpuSum/cpuSamples:null,gpuSamples>0?gpuSum/gpuSamples:null,slow,limited,analysis,exit,gamePath));
             Notify(GameSummaryText.Report(data.History[^1]));
             if(exit!=null&&!stop.IsCancellationRequested)_=CheckExit(data.History[^1]);
-            try{SaveData();Reports();if(gameList.SelectedItem is GameEntry latest)gameInfo.Text=GameSummary(data,latest);}catch(Exception ex){live.Text="Falha ao salvar histórico · "+ex.Message;}
+            try{SaveData();Shelf(shelf,gameList,(Expander)games.Parent);Reports();if(gameList.SelectedItem is GameEntry latest)gameInfo.Text=GameSummary(data,latest);}catch(Exception ex){live.Text="Falha ao salvar histórico · "+ex.Message;}
             frameText.Text="Última sessão · "+title+(avg>0?$" · {avg:F0} FPS":"");
         }
         finishRecord=Finish;
@@ -758,7 +774,7 @@ public partial class MainWindow
             var file=new Microsoft.Win32.OpenFileDialog{Filter="Capa local|*.png;*.jpg;*.jpeg"};
             if(file.ShowDialog()!=true)return "Cancelado.";
             if(LocalCover(file.FileName)==null)return "Use uma imagem local de até 12 MiB.";
-            data.Covers[g.Path]=file.FileName;SaveData();Inspect();return "Capa atualizada.";
+            data.Covers[g.Path]=file.FileName;SaveData();artwork.Clear();Inspect();Shelf(shelf,gameList,(Expander)games.Parent);return "Capa atualizada.";
         });
         Local(playBar,"Cancelar espera",()=>{requested=null;return "Espera cancelada. O jogo permanece aberto.";});
         toggleBar=()=>OpenOverlay(false);
@@ -788,7 +804,9 @@ public partial class MainWindow
         Local(actions,"Ativar",()=>Begin(all.FirstOrDefault(c=>c.App==Target()),Rule(),all,false));
         ((Button)actions.Children[0]).Style=(Style)FindResource("Primary");
         Local(actions,"Restaurar sessão",Restore);
-        ((Button)actions.Children[0]).MinWidth=124;
+        var activate=(Button)actions.Children[0];
+        activate.MinWidth=158;activate.MinHeight=48;activate.FontSize=16;
+        activate.Content="Ativar boost";
         Status();
         Loaded+=async (_,_)=>{
             try{
@@ -888,7 +906,8 @@ public partial class MainWindow
                 });
                 if(stop.IsCancellationRequested||version!=generation)return;
                 int.TryParse(basic.Cpu.TrimEnd('%'),out cpuUsage);
-                cpu(basic.Cpu,cpuUsage);gpu(basic.Gpu,null);ram(basic.Ram,detail.Usage);
+                bool visible=IsVisible&&WindowState!=WindowState.Minimized&&page.IsVisible;
+                if(visible){cpu(basic.Cpu,cpuUsage);gpu(basic.Gpu,null);ram(basic.Ram,detail.Usage);}
                 traffic=detail.Net;
                 var usage=new List<string>();
                 if(basic.Cpu.Length>0)usage.Add("CPU "+basic.Cpu);
@@ -969,12 +988,13 @@ public partial class MainWindow
                 if(hot&&data.Hud.Alerts)hudWarning="Temperatura elevada"+(drop&&data.FpsAlerts?" | Queda de FPS":"");
                 string ping=networkLive.Split('·')[0].Trim();
                 if(!ping.StartsWith("Ping "))ping="Ping N/D";
+                Collect(basic,detail,frames?.Summary(true),statsNow?.Low,temperatures,ping);
                 hudCompact=string.Join(" | ",new[]{frames?.Summary(true) is {Length:>0} fps?fps:"FPS N/D",
                     statsNow?.Low is double low?$"1% low {low:F0}":"1% low N/D",temperatures.Length>0?temperatures:"Temp. N/D",ping});
                 gameBar?.Alert(hudWarning);
                 gameBar?.Read(basic,detail,frames);
-                hudTimes=hud!=null?frames?.Stats.Recent()??[]:[];
-                DisplayReadings();
+                hudTimes=hud!=null&&data.Hud is {Mode:2,Chart:true}&&data.Metrics.HasFlag(HudMetric.Fps)?frames?.Stats.Recent()??[]:[];
+                if(visible)DisplayReadings();else if(hud!=null)RenderHud();
             }catch(Exception ex){live.Visibility=Visibility.Visible;live.Text="Leitura indisponível · "+ex.Message;}
             finally{reading=false;nextRead=DateTime.UtcNow.AddSeconds(data.LightMonitoring&&!manageHeat?5:2);}
         };

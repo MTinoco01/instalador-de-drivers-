@@ -27,6 +27,7 @@ public partial class MainWindow
         if(events.Count>40)events.RemoveAt(40);
         if(Pages.SelectedItem==notifications)DrawFeed();
         else {
+            Toast(text);
             notifications.ToolTip=$"Notificações ({++unread})";
             notifications.Tag="\uEA8F";
         }
@@ -40,7 +41,7 @@ public partial class MainWindow
             Child=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,LineHeight=21}});
     }
     void FadePage(){
-        if(!gaming.LightMonitoring&&SystemParameters.ClientAreaAnimation&&Pages.SelectedContent is FrameworkElement page)
+        if(Motion&&Pages.SelectedContent is FrameworkElement page)
             page.BeginAnimation(OpacityProperty,new DoubleAnimation(.7,1,TimeSpan.FromMilliseconds(140)){FillBehavior=FillBehavior.Stop});
     }
 }

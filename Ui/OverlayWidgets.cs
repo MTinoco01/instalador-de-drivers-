@@ -13,12 +13,13 @@ public partial class MainWindow
         readonly TextBlock fps=Text("Aguardando dados",18),percent=Text("",12,dim);
         readonly StackPanel meters=new();
         readonly TextBlock summaryText=Text("Coletando dados",13,dim);
-        string shortStats="Coletando dados",frameInfo="";
+        string cpuInfo="Medindo",gpuInfo="Medindo";
+        string shortStats="Coletando dados",frameInfo="",normalSummary="Coletando dados";
         readonly Polyline graph=new(){Stroke=green,StrokeThickness=1.7,Width=267,Height=44};
         readonly Viewbox chartBox=new(){Stretch=Stretch.Fill,Height=44,Visibility=Visibility.Collapsed};
         readonly List<(TextBlock Label,ProgressBar Bar)> gauges=[];
         readonly TextBlock network=Text("",13),appList=Text("",13);
-        Action update=()=>{};
+        Action update=()=>{},syncOptions=()=>{};
         Action? loadAudio;
         long nextApps,nextAudio;
         bool fetching;
@@ -57,14 +58,16 @@ public partial class MainWindow
             Meter(1,Parse(sample.Gpu),sensors.GpuTemp.HasValue?$"{sensors.GpuTemp:F0} °C":null);
             Meter(2,sensors.Usage,sample.Ram);
             Meter(3,sensors.Capacity>0?sensors.Vram*100/sensors.Capacity:null,sensors.Vram.HasValue?$"{sensors.Vram:F0} MiB":null);
+            cpuInfo=gauges[0].Label.Text;gpuInfo=gauges[1].Label.Text;
             var summary=frames?.Summary(true);
             fps.Text=frames==null?"Sem partida ativa":string.IsNullOrEmpty(summary)?"FPS indisponível":summary;
             var stats=frames?.Stats.Read();
             frameInfo=stats?.Last!=null?$"{stats.Value.Last:F1} ms por quadro"+(stats.Value.Low!=null?$"    1% low {stats.Value.Low:F0} FPS":""):frames==null?"":"Aguardando captura de quadros";
-            var values=frames?.Stats.Recent()??[];
+            var values=frames!=null&&data.Hud.Mode==2&&data.Hud.Chart&&data.Metrics.HasFlag(HudMetric.Fps)&&
+                widgets["Desempenho"] is {Open:true} card&&card.Details.Visibility==Visibility.Visible?frames.Stats.Recent():[];
             graph.Points=new PointCollection(values.Select((v,i)=>new Point(i*265d/Math.Max(1,values.Length-1),43-Math.Min(50,v)*.84)));
             string vram=sensors.Capacity>0&&sensors.Vram.HasValue?$"{gauges[3].Bar.Value:F0}%":"N/D";
-            summaryText.Text=$"CPU {gauges[0].Label.Text}   |   GPU {gauges[1].Label.Text}\nRAM {sample.Ram}   |   VRAM {vram}";
+            normalSummary=$"CPU {gauges[0].Label.Text}   |   GPU {gauges[1].Label.Text}\nRAM {sample.Ram}   |   VRAM {vram}";
             shortStats=string.Join("  |  ",new[]{summary,sample.Cpu.Length>0?"CPU "+sample.Cpu:null,
                 sample.Gpu.Length>0?"GPU "+sample.Gpu:null,sensors.GpuTemp.HasValue?$"{sensors.GpuTemp:F0} °C":null}.Where(x=>!string.IsNullOrEmpty(x)));
             if(shortStats.Length==0)shortStats="RAM "+sample.Ram;
@@ -78,22 +81,34 @@ public partial class MainWindow
             var ink=data.Hud.Color switch{1=>Brushes.LightGreen,2=>Brushes.SkyBlue,3=>Appearance.Accent,_=>light};
             fps.FontSize=18+Math.Clamp(data.Hud.Size,0,2)*3;
             fps.Foreground=warning?Brushes.Salmon:ink;
-            percent.Text=warning?main.hudWarning:frameInfo;
+            bool useFps=data.Hud.Mode==0||data.Metrics.HasFlag(HudMetric.Fps);
+            bool filtered=data.CustomMetrics;
+            fps.Visibility=useFps?Visibility.Visible:Visibility.Collapsed;
+            for(int i=0;i<4;i++){
+                bool show=data.Metrics.HasFlag((HudMetric)(4<<i));
+                meters.Children[i*2].Visibility=gauges[i].Bar.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+                if(i<2)gauges[i].Label.Text=filtered?
+                    main.readings.GetValueOrDefault(i==0?HudMetric.Cpu:HudMetric.Gpu,"N/D").Split(' ').Last():
+                    i==0?cpuInfo:gpuInfo;
+            }
+            summaryText.Text=filtered?main.Values(data.Metrics&~HudMetric.Fps):normalSummary;
+            percent.Text=warning?main.hudWarning:filtered?main.Values(data.Metrics&(HudMetric.Low|HudMetric.Temperature|HudMetric.Ping)):frameInfo;
             percent.Foreground=warning?Brushes.Salmon:dim;
-            percent.Visibility=warning||detailed&&frameInfo.Length>0?Visibility.Visible:Visibility.Collapsed;
+            percent.Visibility=warning||detailed&&percent.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
             summaryText.Visibility=data.Hud.Mode==1?Visibility.Visible:Visibility.Collapsed;
             meters.Visibility=detailed?Visibility.Visible:Visibility.Collapsed;
-            chartBox.Visibility=detailed&&data.Hud.Chart&&graph.Points.Count>=2?Visibility.Visible:Visibility.Collapsed;
+            chartBox.Visibility=detailed&&useFps&&data.Hud.Chart&&graph.Points.Count>=2?Visibility.Visible:Visibility.Collapsed;
             meters.Margin=new Thickness(0,chartBox.Visibility==Visibility.Visible?0:10,0,0);
             var mini=widgets["Desempenho"].Mini;
             mini.Text=data.CompactStats?(main.hudCompact.Length>0?main.hudCompact:"FPS N/D | 1% low N/D | Temp. N/D | Ping N/D"):
                 data.Hud.Mode==0?fps.Text:shortStats;
+            if(filtered&&data.Hud.Mode!=0)mini.Text=main.Values(data.Metrics);
             if(warning)mini.Text+=" | "+main.hudWarning;
             mini.Foreground=warning?Brushes.Salmon:ink;
         }
         public void ApplyPresentation(){
             if(ending)return;
-            PerformanceText();
+            syncOptions();PerformanceText();
             foreach(var w in widgets.Values){
                 Present(w);
                 if(w.Id is not ("Desempenho" or "Game Booster"))
@@ -106,6 +121,10 @@ public partial class MainWindow
                 }
                 if(floating.Content is Border content){
                     content.Opacity=w.Card.Opacity;
+                    content.Background=Backdrop(data.OverlaySurface);
+                    content.BorderThickness=new Thickness(data.HideChrome||data.OverlaySurface==2?0:1);
+                    w.Mini.Effect=Shadow(data.OverlaySurface);
+                    w.Body.Effect=Shadow(data.OverlaySurface);
                     if(content!=w.Card)content.MaxWidth=Single(w)?area.Width*.96/scale:w.Card.Width;
                 }
             }
@@ -210,7 +229,7 @@ public partial class MainWindow
             finally{fetching=false;}
         }
         void Options(){
-            var w=Card("Ajustes","\uE713",258);
+            var w=Card("Ajustes","\uE713",335);
             w.PinButton.Visibility=Visibility.Collapsed;
             var p=w.Body;
             var mode=Add(p,new ComboBox{ItemsSource=PerformanceModes,
@@ -225,7 +244,7 @@ public partial class MainWindow
             row.Children.Add(slider);
             void Sync(){
                 label.Text=$"Opacidade  {slider.Value:F0}%";
-                chart.IsEnabled=mode.SelectedIndex==2&&widgets["Desempenho"].Details.Visibility==Visibility.Visible;
+                chart.IsEnabled=data.Metrics.HasFlag(HudMetric.Fps)&&mode.SelectedIndex==2&&widgets["Desempenho"].Details.Visibility==Visibility.Visible;
                 chart.ToolTip=chart.IsEnabled?"Mostrar quando houver quadros":"Disponível na visualização completa";
             }
             update+=Sync;Sync();
@@ -256,12 +275,13 @@ public partial class MainWindow
                     "Painéis completos   |   Arraste pelo título   |   Esc para jogar";
                 ApplyPresentation();Sync();
             };
+            syncOptions=main.DesignControls(p,true);
             p.Children.Add(Text("Esc mantém os painéis fixados.",12,dim));
         }
         public void Tick(){
             if(ending)return;
             if(Editing)clock.Text=DateTime.Now.ToString("HH:mm");
-            update();
+            if(Editing||widgets["Rede"] is {Open:true,Pin:true}||widgets["Game Booster"] is {Open:true,Pin:true})update();
             var audio=widgets["Áudio"];
             if(audio.Open&&(Editing||audio.Pin)&&Environment.TickCount64>=nextAudio){
                 if((Editing||!data.CompactPins)&&!audio.Card.IsMouseOver&&!audio.Card.IsKeyboardFocusWithin)loadAudio?.Invoke();
