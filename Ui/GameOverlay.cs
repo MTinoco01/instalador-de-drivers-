@@ -221,17 +221,25 @@ public partial class MainWindow
             w.Preview.TextWrapping=w.Mini.TextWrapping=single?TextWrapping.NoWrap:TextWrapping.Wrap;
             string view=preview?(single?"line":"pin"):
                 w.Id=="Desempenho"?data.Hud.Mode switch{0=>"fps",1=>"summary",_=>"full"}:"full";
-            if(view!=w.View){
-                w.Sizes[w.View]=new(w.Card.Width,w.Card.Height);
-                w.View=view;
-                var size=w.Sizes.GetValueOrDefault(view);
-                w.Card.Width=size is {Width:>=218}?size.Width:
-                    view=="line"?Math.Min(510,area.Width*.94/scale):w.Sizes["full"].Width;
-                w.Card.Height=size is {Height:>=80}?size.Height:view switch{
-                    "line"=>86,"pin"=>98,"fps"=>108,"summary"=>154,_=>w.DefaultHeight};
+            // Keep editor dimensions separate from the content-sized floating window.
+            w.View=view;
+            if(w.Sizes.GetValueOrDefault(view) is not {Width:>=218,Height:>=80} size){
+                double width=view=="line"?Math.Min(510,area.Width*.94/scale):w.Sizes["full"].Width;
+                double height=view switch{"line"=>86,"pin"=>98,"fps"=>108,"summary"=>154,_=>w.DefaultHeight};
+                w.Sizes[view]=size=new(width,height);
             }
-            w.Preview.MaxWidth=single?double.PositiveInfinity:Math.Max(180,w.Card.Width-32);
             bool clean=!Editing&&(data.HideChrome||data.OverlaySurface==2);
+            bool fit=!Editing&&w.Id=="Desempenho"&&!preview;
+            bool badge=fit&&clean&&view=="fps";
+            w.Card.MaxWidth=badge?size.Width:double.PositiveInfinity;
+            w.Card.Width=badge?double.NaN:size.Width;
+            w.Card.Height=fit?double.NaN:size.Height;
+            w.Preview.MaxWidth=single?double.PositiveInfinity:Math.Max(180,size.Width-32);
+            if(fit){
+                w.Details.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;
+                w.Details.Margin=new Thickness(0);
+                w.Body.Margin=badge?new Thickness(11,6,11,6):new Thickness(16,clean?12:4,16,12);
+            }
             w.Header.Visibility=clean?Visibility.Collapsed:Visibility.Visible;
             if(w.Grip!=null)w.Grip.Visibility=Editing?Visibility.Visible:Visibility.Collapsed;
             w.Card.BorderThickness=new Thickness(clean?0:1);
@@ -280,7 +288,7 @@ public partial class MainWindow
         void Resize(Widget w,Rect original,Vector delta,int dx,int dy){
             double width=Math.Max(218,(original.Width+dx*delta.X)/scale);
             double height=Math.Max(w.View=="full"?112:80,(original.Height+dy*delta.Y)/scale);
-            w.Card.Width=width;w.Card.Height=height;Present(w);
+            w.Sizes[w.View]=new(width,height);Present(w);
             Move(w,dx<0?original.Right-width*scale:original.Left,dy<0?original.Bottom-height*scale:original.Top);
         }
         void Arrange(bool reset){
@@ -292,8 +300,8 @@ public partial class MainWindow
                 w.Open=spot?.Open??i<2;w.Pin=w.Id!="Ajustes" && (spot?.Pin??i==0);
                 w.View="full";w.Expanded=false;
                 w.Sizes=spot?.Views==null?[]:new(spot.Views);
-                w.Card.Width=spot is {Width:>=218}?spot.Width:318;
-                w.Card.Height=spot is {Height:>=112}?spot.Height:w.DefaultHeight;
+                w.Sizes["full"]=new(spot is {Width:>=218}?spot.Width:318,
+                    spot is {Height:>=112}?spot.Height:w.DefaultHeight);
                 if(spot!=null)Move(w,spot.X*area.Width,spot.Y*area.Height);
                 else Move(w,i switch{0 or 3=>x,1 or 2=>right,_=>(area.Width-318*scale)/2},
                     i switch{2=>y+237*scale,3=>y+305*scale,5=>y+280*scale,_=>y});
@@ -302,7 +310,6 @@ public partial class MainWindow
         }
         void Persist(){
             data.Panels[key]=widgets.Values.ToDictionary(w=>w.Id,w=>{
-                w.Sizes[w.View]=new(w.Card.Width,w.Card.Height);
                 var full=w.Sizes["full"];
                 var sizes=new Dictionary<string,PanelSize>(w.Sizes);
                 sizes.Remove("full");
