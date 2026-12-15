@@ -19,12 +19,12 @@ public partial class MainWindow
     Device SelectedDevice()=>Rows.SelectedItem as Device??throw new InvalidOperationException("Selecione um dispositivo em Ferramentas de drivers | Dispositivos.");
     static T Pick<T>(System.Windows.Controls.Primitives.Selector list) where T:class =>
         list.SelectedItem as T??throw new InvalidOperationException("Selecione um item.");
-    static bool Ask(string text)=>MessageBox.Show(text,"Atualizador",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
+    bool Ask(string text)=>DriverDialog.Confirm(Application.Current.Windows.OfType<Window>().FirstOrDefault(w=>w.IsActive)??this,text);
     StackPanel Page(string name,string title,string help)
     {
         var panel=new StackPanel{Margin=new Thickness(20)};
-        panel.Children.Add(new TextBlock{Text=title,FontSize=25,FontWeight=FontWeights.SemiBold});
-        LabelLine(panel,help);
+        if(title.Length>0)panel.Children.Add(new TextBlock{Text=title,FontSize=25,FontWeight=FontWeights.SemiBold});
+        if(help.Length>0)LabelLine(panel,help);
         Pages.Items.Add(new TabItem{Header=name,Padding=new Thickness(9,8,9,8),Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}});
         return panel;
     }
@@ -45,10 +45,10 @@ public partial class MainWindow
         b.Click+=async (_,_)=>{
             if(busy)return;
             if(scanning && action.HasValue){output.Text="Aguarde o fim do SCAN.";return;}
-            busy=true;b.IsEnabled=false;output.Text="Em andamento · "+name;
+            busy=true;b.IsEnabled=false;activity.Visibility=Visibility.Visible;output.Text="Em andamento · "+name;
             try{output.Text=await run();}
             catch(Exception ex){LogFailure(name,ex);output.Text="Operação interrompida · "+ex.Message;}
-            finally{busy=false;b.IsEnabled=true;}
+            finally{busy=false;b.IsEnabled=true;activity.Visibility=Visibility.Collapsed;}
         };
     }
     void Local(Panel p,string name,Func<string> run)=>ButtonFor(p,name,()=>Task.FromResult(run()));
@@ -71,15 +71,19 @@ public partial class MainWindow
         output.Text="Impressão da chave local · "+fingerprint;
         return await Admin(ActionKind.Install,o.Device,o.Match.Target);
     }
+    readonly ProgressBar activity=new(){Height=3,IsIndeterminate=true,Visibility=Visibility.Collapsed};
     void BuildPages()
     {
         var layout=new DockPanel();
         Content=null;Content=layout;
+        Appearance.Frame(this);
+        output.SetResourceReference(Control.BackgroundProperty,"PanelSurface");
         DockPanel.SetDock(output,Dock.Bottom);output.Margin=new Thickness(12,0,12,12);
         var credit=new TextBlock{Text="© 2026  ·  Propriedade intelectual de MTinoco01",Foreground=Brushes.Silver,
             FontSize=12,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,5,0,9)};
         DockPanel.SetDock(credit,Dock.Bottom);
         layout.Children.Add(credit);
+        DockPanel.SetDock(activity,Dock.Top);layout.Children.Add(activity);
         layout.Children.Add(output);layout.Children.Add(Pages);
         output.Text=GameBoost.Pending?"Há uma sessão de Game Boost para restaurar.":"Selecione um dispositivo e consulte as alternativas em Resultados.";
         if(!NativeAvailable) { Title="Atualizador local · Modo gerenciado"; output.Text+=" As ações que exigem a DLL nativa estão desativadas."; }
@@ -135,7 +139,7 @@ public partial class MainWindow
             Catalog.Revoke("artifact",o.Match.Target.Hash,reason.Text);return "Revogação registrada.";
         });
         Local(Bar(ignored),"Desfazer exclusão",()=>{prefs.Ignored.Remove(Pick<IgnoreRule>(rules));prefs.Save();rules.ItemsSource=prefs.Ignored.ToArray();return "Exclusão removida.";});
-        SourcesPage();RecoveryPage();ToolsPage();HealthPage();SettingsPage();
+        SourcesPage();RecoveryPage();ToolsPage();HealthPage();NotificationPage();SettingsPage();
     }
     sealed record Option(Device Device,Candidate Match)
     {
@@ -242,7 +246,7 @@ public partial class MainWindow
             System.Windows.Automation.AutomationProperties.SetName(button,caption);
             var tile=new StackPanel();
             tile.Children.Add(new TextBlock{Text=symbols[index++],FontFamily=new FontFamily("Segoe MDL2 Assets"),
-                FontSize=31,Foreground=Brushes.LightCoral,HorizontalAlignment=HorizontalAlignment.Center});
+                FontSize=31,Foreground=Appearance.Accent,HorizontalAlignment=HorizontalAlignment.Center});
             tile.Children.Add(new TextBlock{Text=caption,Margin=new Thickness(0,14,0,0),TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap});
             button.Content=tile;button.Width=187;button.Height=122;
         }

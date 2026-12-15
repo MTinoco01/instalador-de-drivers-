@@ -18,11 +18,20 @@ public record GameLog(DateTimeOffset Start,string Title,string Mode,int Seconds,
     public override string ToString()=>$"{Title} · {Mode} · {Start.LocalDateTime:g} · {TimeSpan.FromSeconds(Seconds):g}";
 }
 public record HudOptions(int Mode=1,int Corner=0,int Size=1,int Color=0,int Opacity=90,bool Chart=true,bool Alerts=true);
-public record PanelSpot(double X,double Y,bool Open,bool Pin,double Width=0,double Height=0);
+public record PanelSize(double Width,double Height);
+public record PanelSpot(double X,double Y,bool Open,bool Pin,double Width=0,double Height=0)
+{
+    public Dictionary<string,PanelSize>? Views {get;init;}
+}
 public class GameData
 {
     public Dictionary<string,Dictionary<string,PanelSpot>> Panels {get;set;}=new();
     public bool CompactPins {get;set;}
+    public bool LightMonitoring {get;set;}
+    public bool SnapPanels {get;set;}=true;
+    public bool AutoFade {get;set;}=true;
+    public bool CompactStats {get;set;}
+    public bool FpsAlerts {get;set;}=true;
     public bool Autopilot {get;set;}
     public int Accent {get;set;}
     public Dictionary<string,int> Targets {get;set;}=new();
@@ -128,13 +137,21 @@ public sealed class FrameStats
     long frames;
     public int SlowFrames {get;private set;}
     public double[] Recent(){lock(recent)return recent.ToArray();}
+    public static int FrameColumn(string[] header)
+    {
+        foreach(string key in new[]{"MsBetweenPresents","FrameTime","CPUFrameTime"}){
+            int index=Array.FindIndex(header,s=>s.Trim(' ','"').Equals(key,StringComparison.OrdinalIgnoreCase));
+            if(index>=0)return index;
+        }
+        return -1;
+    }
     public static FrameStats FromCsv(IEnumerable<string> rows)
     {
         var stats=new FrameStats();
         using var it=rows.GetEnumerator();
         if(!it.MoveNext())throw new InvalidDataException("Arquivo vazio.");
         var header=it.Current.Split(',').Select(s=>s.Trim(' ','"')).ToArray();
-        int index=Array.FindIndex(header,s=>s is "MsBetweenPresents" or "FrameTime" or "CPUFrameTime");
+        int index=FrameColumn(header);
         if(index<0)throw new InvalidDataException("Não foi encontrada uma coluna de tempo de quadro do PresentMon.");
         int pid=Array.IndexOf(header,"ProcessID");
         int chain=Array.IndexOf(header,"SwapChainAddress");
@@ -161,6 +178,7 @@ public sealed class FrameStats
             if(recent.Count>120)recent.Dequeue();
         }
     }
+    public double? CurrentMs(){lock(recent)return recent.Count==0?null:recent.Average();}
     public (double? Mean,double? Low,double? Last) Read()
     {
         lock(recent){

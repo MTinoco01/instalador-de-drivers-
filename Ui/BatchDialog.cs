@@ -169,7 +169,7 @@ public partial class MainWindow
                 importingBatch=false;
                 dialog.Close();
             }
-            catch(Exception ex){status.Text=ex.Message;}
+            catch(Exception ex){status.Text=ex.Message;DriverDialog.Failure(dialog,row.Device,"Importação do driver",ex);}
             finally{importingBatch=busy=false;Render();}
         };
         dialog.Closing+=(_,args)=>{if(importingBatch){args.Cancel=true;return;}active?.Cancel();};
@@ -179,6 +179,7 @@ public partial class MainWindow
             list.SelectedItem=choices.FirstOrDefault(x=>x.Device.InstanceId.Equals(instance,StringComparison.OrdinalIgnoreCase));
             Plan();
         }
+        Appearance.Frame(dialog);
         dialog.ShowDialog();
     }
 }

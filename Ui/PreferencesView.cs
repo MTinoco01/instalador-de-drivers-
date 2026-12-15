@@ -15,15 +15,9 @@ public partial class MainWindow
     void Personalize(Panel panel)
     {
         LabelLine(panel,"Aparência e inicialização");
-        var theme=Add(panel,new ComboBox{ItemsSource=new[]{"Grafite","Azul noturno","Preto"},SelectedIndex=Math.Clamp(gaming.Theme,0,2)});
+        var theme=Add(panel,new ComboBox{ItemsSource=new[]{"Grafite","Azul noturno","Preto AMOLED"},SelectedIndex=Math.Clamp(gaming.Theme,0,2)});
         var color=Add(panel,new ComboBox{ItemsSource=new[]{"Destaque rubi","Destaque azul","Destaque violeta","Destaque verde"},SelectedIndex=Math.Clamp(gaming.Accent,0,3)});
-        void Apply(){
-            string[][] palettes=[["#FF8790","#39151C","#911C2D"],["#86CDFF","#142E4A","#1459A1"],["#CFACFF","#32214D","#7040AF"],["#7AE6BE","#0C392D","#116248"]];
-            var brushes=new[]{"Highlight","HighlightSurface","HighlightButton"};
-            for(int i=0;i<3;i++)Resources[brushes[i]]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(palettes[color.SelectedIndex][i]));
-            string[] colors=["#0B0B0E","#0D182B","#000000"];
-            Background=new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[theme.SelectedIndex]));
-        }
+        void Apply()=>Appearance.Apply(theme.SelectedIndex,color.SelectedIndex);
         Apply();
         color.SelectionChanged+=(_,_)=>{
             try{gaming.Accent=color.SelectedIndex;Apply();saveGaming();}catch(Exception ex){output.Text=ex.Message;}
@@ -70,21 +64,17 @@ public partial class MainWindow
             gaming.Theme=backup.Theme;gaming.Hud=backup.Hud;saveGaming();theme.SelectedIndex=backup.Theme;
             return "Importado. Reabra o programa para atualizar o painel e a central.";
         });
-        var list=Add(panel,new ListBox{MaxHeight=180});
-        LabelLine(panel,"Notificações recentes desta janela. Falhas de operações ficam no registro local.");
+        var list=Add(panel,new ListBox{MaxHeight=180,Visibility=Visibility.Collapsed});
         output.TextChanged+=(_,_)=>{
             string text=output.Text;
             if(text.Length==0||text.StartsWith("Em andamento"))return;
-            string entry=$"{DateTime.Now:T}    "+text[..Math.Min(300,text.Length)];
-            events.Insert(0,entry);
-            if(events.Count>40)events.RemoveAt(40);
-            list.ItemsSource=events.ToArray();
+            Notify(text);
         };
         Local(actions,"Ver registro de erros",()=>{
             string file=Path.Combine(Storage.UserRoot,"erros.log");
             if(!File.Exists(file))return "Nenhum erro registrado.";
             var lines=File.ReadLines(file).TakeLast(40).Reverse().ToArray();
-            Dispatcher.InvokeAsync(()=>list.ItemsSource=lines);
+            Dispatcher.InvokeAsync(()=>{list.ItemsSource=lines;list.Visibility=Visibility.Visible;});
             return "Registro consultado.";
         });
         if(Environment.GetCommandLineArgs().Contains("--tray"))Loaded+=(_,_)=>ToTray();

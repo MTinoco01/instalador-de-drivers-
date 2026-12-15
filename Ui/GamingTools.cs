@@ -37,7 +37,7 @@ public partial class MainWindow
         hudText=new TextBlock{FontSize=14,Foreground=Brushes.White,Margin=new Thickness(12,8,12,8),Text="Game Booster · aguardando dados"};
         hud=new Window{Topmost=true,ShowActivated=false,ShowInTaskbar=false,WindowStyle=WindowStyle.None,
             ResizeMode=ResizeMode.NoResize,SizeToContent=SizeToContent.WidthAndHeight,Left=18,Top=18,
-            AllowsTransparency=true,Background=new SolidColorBrush(Color.FromArgb(215,15,18,25))};
+            AllowsTransparency=true,Background=Appearance.Overlay};
         hud.SourceInitialized+=(_,_)=>{
             var h=new System.Windows.Interop.WindowInteropHelper(hud).Handle;
             SetWindowLongW(h,-20,GetWindowLongW(h,-20)|0x20|0x08000000|0x80);

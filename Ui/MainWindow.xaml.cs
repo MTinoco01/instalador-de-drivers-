@@ -34,7 +34,7 @@ public partial class MainWindow : Window
     }
     void Stop(object? sender,EventArgs e)
     {
-        timer.Stop(); gameBar?.Close();ResumeApps(); try { if(ownsBoost)GameBoost.End(); } catch { MessageBox.Show("Restaure o Game Boost na próxima abertura."); }
+        timer.Stop(); gameBar?.Close();ResumeApps(); try { if(ownsBoost)GameBoost.End(); } catch { DriverDialog.RestoreWarning(this); }
         stop.Cancel();
         finishRecord?.Invoke();
         ShowHud(false);

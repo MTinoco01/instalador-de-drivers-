@@ -14,12 +14,18 @@ sealed class Frames : IDisposable
     readonly Process process=new();
     public readonly FrameStats Stats=new();
     int index=-1,chain=-1;
+    readonly long started=Environment.TickCount64;
+    bool attempted;
+    public void TryStandardCapture(GameApp game){
+        if(attempted||bridge!=null||Environment.TickCount64-started<5000||Interlocked.Read(ref last)!=0)return;
+        attempted=true;Authorize(game,false);
+    }
     string? primary;
     long last;
     FrameBridge? bridge;
     public bool Requesting=>bridge?.Running==true;
     public string CaptureStatus=>bridge?.Status??Status;
-    public void Authorize(GameApp game)
+    public void Authorize(GameApp game,bool elevate=true)
     {
         if(Requesting || Summary(true)!="")return;
         var capture=new FrameBridge(ms=>{
@@ -27,7 +33,7 @@ sealed class Frames : IDisposable
             Interlocked.Exchange(ref last,Environment.TickCount64);
         });
         bridge=capture;
-        _=Task.Run(()=>capture.Run(game));
+        _=Task.Run(()=>capture.Run(game,elevate));
     }
     static string? Tool()=>new[]{
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"NVIDIA Corporation\FrameViewSDK\bin\PresentMon_x64.exe"),
@@ -52,12 +58,12 @@ sealed class Frames : IDisposable
     {
         if(Requesting)return;
         var fields=line.Split(',');
-        if(line.Contains("MsBetweenPresents",StringComparison.OrdinalIgnoreCase)){
-            index=Array.FindIndex(fields,x=>x.Trim().Equals("MsBetweenPresents",StringComparison.OrdinalIgnoreCase));
-            chain=Array.FindIndex(fields,x=>x.Trim()=="SwapChainAddress");return;
+        if(index<0 || line.Contains("FrameTime",StringComparison.OrdinalIgnoreCase) || line.Contains("MsBetweenPresents",StringComparison.OrdinalIgnoreCase)){
+            index=FrameStats.FrameColumn(fields);
+            chain=Array.FindIndex(fields,x=>x.Trim(' ','"').Equals("SwapChainAddress",StringComparison.OrdinalIgnoreCase));return;
         }
         if(index<0 || fields.Length<=Math.Max(index,chain) ||
-            !double.TryParse(fields[index],NumberStyles.Float,CultureInfo.InvariantCulture,out double ms))return;
+            !double.TryParse(fields[index].Trim('"'),NumberStyles.Float,CultureInfo.InvariantCulture,out double ms)||!double.IsFinite(ms)||ms<=0||ms>60000)return;
         if(chain>=0){
             if(primary!=fields[chain] && Environment.TickCount64-Interlocked.Read(ref last)<1500 && primary!=null)return;
             primary=fields[chain];
@@ -66,7 +72,8 @@ sealed class Frames : IDisposable
     }
     public string Summary(bool compact=false)
     {
-        var (_,low,ms)=Stats.Read();
+        var ms=Stats.CurrentMs();
+        var low=compact?null:Stats.Read().Low;
         if(ms==null || Environment.TickCount64-Interlocked.Read(ref last)>3500)return compact?"":CaptureStatus;
         return $"{1000/ms:F0} FPS"+(compact?"":$"    {ms:F1} ms"+(low.HasValue?$"    1% low {low:F0}":""));
     }
@@ -130,16 +137,16 @@ sealed class Sensors
     static extern uint CallNtPowerInformation(int level,IntPtr input,int inputSize,[Out]uint[] output,int size);
     public uint[] CoreClocks {get;private set;}=[];
     public double? Fan {get;private set;}
-    public Report Read()
+    public Report Read(bool light=false)
     {
         double? mhz=null;
         double?[] gpu=new double?[7];
         var (ram,usage)=Memory();
         var processors=new uint[6*Environment.ProcessorCount];
-        if(CallNtPowerInformation(11,IntPtr.Zero,0,processors,processors.Length*4)==0)
+        if(!light&&CallNtPowerInformation(11,IntPtr.Zero,0,processors,processors.Length*4)==0)
             {CoreClocks=processors.Where((_,i)=>i%6==2).ToArray();mhz=CoreClocks.Max();}
         bool direct=Nvidia.Read(gpu,out var thermal,out var load);
-        if(!direct)try{
+        if(!direct&&!light)try{
             var tool=Path.Combine(Environment.SystemDirectory,"nvidia-smi.exe");
             if(File.Exists(tool)){
                 using var p=Process.Start(new ProcessStartInfo(tool,"--query-gpu=temperature.gpu,clocks.gr,memory.used,memory.total,power.draw --format=csv,noheader,nounits"){

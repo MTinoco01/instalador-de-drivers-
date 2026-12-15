@@ -1,12 +1,12 @@
 <Window x:Class="Ui.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Atualizador · Inventário local"
  Width="1160" Height="770" MinWidth="840" MinHeight="580" FontFamily="Segoe UI" FontSize="14"
- Background="#0B0B0E" Foreground="#F4F2F3" UseLayoutRounding="True"
+ Background="{DynamicResource PageSurface}" Foreground="#F4F2F3" UseLayoutRounding="True"
  Loaded="Start" Closed="Stop" WindowStartupLocation="CenterScreen">
  <TabControl x:Name="Pages" Template="{StaticResource Shell}" ItemContainerStyle="{StaticResource Nav}" SelectedIndex="0">
  <TabItem x:Name="Home" Header="Início"><Grid>
   <Grid x:Name="StartPanel">
-   <Grid.Background><RadialGradientBrush><GradientStop Color="#301017"/><GradientStop Color="#0B0B0E" Offset=".95"/></RadialGradientBrush></Grid.Background>
+   <Grid.Background><RadialGradientBrush><GradientStop Color="{DynamicResource ScanCenter}"/><GradientStop Color="{DynamicResource PageColor}" Offset=".95"/></RadialGradientBrush></Grid.Background>
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <StackPanel Margin="24,16,24,4">
     <Grid x:Name="Overview" MaxWidth="910" Margin="0,0,0,10"/>
@@ -17,26 +17,26 @@
     <Button x:Name="ScanButton" Width="360" Height="360" Click="RunScan" AutomationProperties.Name="Iniciar scan">
      <Button.Template><ControlTemplate TargetType="Button">
       <Grid>
-       <Ellipse Margin="4" Stroke="#43151E"/>
-       <Ellipse Margin="15" Fill="#130C10" Stroke="#49131D" StrokeThickness="2"/>
-       <Ellipse Margin="29" Stroke="#831827" StrokeThickness="16"><Ellipse.Effect><DropShadowEffect Color="#BE102C" ShadowDepth="0" BlurRadius="29" Opacity=".74"/></Ellipse.Effect></Ellipse>
+       <Ellipse Margin="4" Stroke="{DynamicResource HighlightSurface}"/>
+       <Ellipse Margin="15" Fill="{DynamicResource SideSurface}" Stroke="{DynamicResource HighlightSurface}" StrokeThickness="2"/>
+       <Ellipse Margin="29" Stroke="{DynamicResource HighlightButton}" StrokeThickness="16"><Ellipse.Effect><DropShadowEffect Color="{DynamicResource ScanGlow}" ShadowDepth="0" BlurRadius="29" Opacity=".74"/></Ellipse.Effect></Ellipse>
        <Ellipse x:Name="ring" Margin="29" StrokeThickness="13" StrokeDashArray="22.9 0.38" RenderTransformOrigin=".5,.5">
         <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform>
-        <Ellipse.Stroke><LinearGradientBrush><GradientStop Color="#F34755"/><GradientStop Color="#AC152C" Offset=".55"/><GradientStop Color="#720D1F" Offset="1"/></LinearGradientBrush></Ellipse.Stroke>
+        <Ellipse.Stroke><LinearGradientBrush><GradientStop Color="{DynamicResource ScanGlow}"/><GradientStop Color="{DynamicResource ScanMiddle}" Offset=".55"/><GradientStop Color="{DynamicResource ScanEnd}" Offset="1"/></LinearGradientBrush></Ellipse.Stroke>
        </Ellipse>
-       <Ellipse Margin="48" Stroke="#69303A" StrokeThickness="12" StrokeDashArray=".13 .43"/>
-       <Ellipse x:Name="face" Margin="65" Stroke="#48222B" StrokeThickness="1.5">
-        <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#282226"/><GradientStop Color="#100E12" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+       <Ellipse Margin="48" Stroke="{DynamicResource ScanTick}" StrokeThickness="12" StrokeDashArray=".13 .43"/>
+       <Ellipse x:Name="face" Margin="65" Stroke="{DynamicResource HighlightSurface}" StrokeThickness="1.5">
+        <Ellipse.Fill><RadialGradientBrush><GradientStop Color="{DynamicResource FaceLight}"/><GradientStop Color="{DynamicResource FaceDark}" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
        </Ellipse>
        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="29" Foreground="#FF6877" Text="&#xE721;" HorizontalAlignment="Center"/>
+        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="29" Foreground="{DynamicResource Highlight}" Text="&#xE721;" HorizontalAlignment="Center"/>
         <ContentPresenter HorizontalAlignment="Center" Margin="0,7,0,0"/>
        </StackPanel>
       </Grid>
       <ControlTemplate.Triggers>
-       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="Fill" Value="#36151E"/><Setter TargetName="ring" Property="Stroke" Value="#EB3448"/></Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="Fill" Value="{DynamicResource AccentHover}"/><Setter TargetName="ring" Property="Stroke" Value="{DynamicResource AccentEdge}"/></Trigger>
        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="face" Property="Stroke" Value="White"/></Trigger>
-       <Trigger Property="IsPressed" Value="True"><Setter TargetName="face" Property="Fill" Value="#671122"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="face" Property="Fill" Value="{DynamicResource AccentPressed}"/></Trigger>
        <Trigger Property="IsEnabled" Value="False"><Trigger.EnterActions><BeginStoryboard x:Name="spin"><Storyboard><DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="-90" To="270" Duration="0:0:3" RepeatBehavior="Forever"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><RemoveStoryboard BeginStoryboardName="spin"/></Trigger.ExitActions></Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate></Button.Template>
@@ -58,11 +58,15 @@
       <Button x:Name="Rescan" Style="{StaticResource Primary}" Click="RunScan" Content="Novo scan" VerticalAlignment="Center"/>
      </StackPanel>
      <StackPanel>
-      <TextBlock Text="DRIVERS" Foreground="#FF7986" FontWeight="SemiBold" FontSize="12"/>
+      <TextBlock Text="DRIVERS" Foreground="{DynamicResource Highlight}" FontWeight="SemiBold" FontSize="12"/>
       <TextBlock x:Name="ResultTitle" FontSize="25" FontWeight="SemiBold" Margin="0,3,0,0"/>
      </StackPanel>
     </DockPanel>
-    <TextBlock x:Name="Coverage" Foreground="#BDBAC4" Margin="0,6,0,14" TextWrapping="Wrap"/>
+    <DockPanel Margin="0,6,0,14">
+     <Button x:Name="UpdateAll" DockPanel.Dock="Right" Content="Atualizar todos" Visibility="Collapsed" Click="UpdateAllClick" Padding="14,7"/>
+     <TextBlock x:Name="Coverage" Foreground="#BDBAC4" VerticalAlignment="Center" TextWrapping="Wrap"/>
+    </DockPanel>
+    <ProgressBar x:Name="ScanProgress" Height="3" Margin="0,0,0,10" IsIndeterminate="True" Visibility="Collapsed"/>
     <DockPanel Margin="0,0,0,12">
      <ComboBox x:Name="FindingFilter" DockPanel.Dock="Right" Width="194" Margin="12,0,0,0" SelectedIndex="0" AutomationProperties.Name="Filtrar drivers" SelectionChanged="FilterFindings">
       <ComboBoxItem>Todos os dispositivos</ComboBoxItem>
@@ -83,7 +87,7 @@
    <Grid>
     <DataGrid x:Name="Findings" AutoGenerateColumns="False" IsReadOnly="True" CanUserReorderColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single" RowHeight="62" ColumnHeaderHeight="38">
      <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader">
-      <Setter Property="Background" Value="#232328"/><Setter Property="Foreground" Value="#D7D6DD"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="8,0"/>
+      <Setter Property="Background" Value="{DynamicResource RaisedSurface}"/><Setter Property="Foreground" Value="#D7D6DD"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="8,0"/>
      </Style></DataGrid.ColumnHeaderStyle>
      <DataGrid.Columns>
       <DataGridTemplateColumn Header="Dispositivo" Width="2*" MinWidth="158" SortMemberPath="Device.Name">
@@ -103,7 +107,7 @@
        <DataGridTemplateColumn.CellTemplate><DataTemplate>
         <StackPanel ToolTip="{Binding Detail}">
          <TextBlock Text="{Binding Latest}" Foreground="{Binding Accent}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-         <TextBlock Text="{Binding Source}" Foreground="#B2B1BC" FontSize="12" TextTrimming="CharacterEllipsis"/>
+         <TextBlock Text="{Binding Status}" ToolTip="{Binding Status}" Foreground="#B2B1BC" FontSize="12" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
        </DataTemplate></DataGridTemplateColumn.CellTemplate>
       </DataGridTemplateColumn>
@@ -111,7 +115,7 @@
        <DataGridTemplateColumn.CellTemplate><DataTemplate>
         <Button Content="{Binding Caption}" Click="RowAction" ToolTip="{Binding Detail}" Padding="9,6" HorizontalAlignment="Stretch">
          <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-          <Style.Triggers><DataTrigger Binding="{Binding CanUpdate}" Value="True"><Setter Property="Background" Value="#C92039"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger></Style.Triggers>
+          <Style.Triggers><DataTrigger Binding="{Binding CanUpdate}" Value="True"><Setter Property="Background" Value="{DynamicResource HighlightButton}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger></Style.Triggers>
          </Style></Button.Style>
         </Button>
        </DataTemplate></DataGridTemplateColumn.CellTemplate>
@@ -130,7 +134,7 @@
    <TextBlock x:Name="Summary" Margin="0,6,0,14" Text="Inventário local de leitura. Nenhum driver será alterado." TextWrapping="Wrap"/>
   </StackPanel>
   <WrapPanel Grid.Row="1" Margin="0,0,0,12">
-   <Button DockPanel.Dock="Right" Padding="14,7" Margin="10,0,0,0" Background="#901C2A" Foreground="White" Click="CheckOnline" Content="Buscar _atualizações"/>
+   <Button DockPanel.Dock="Right" Padding="14,7" Margin="10,0,0,0" Background="{DynamicResource HighlightButton}" Foreground="White" Click="CheckOnline" Content="Buscar _atualizações"/>
    <Button x:Name="RefreshButton" DockPanel.Dock="Right" Padding="18,7" Click="RefreshClick" Content="_Varrer PC"/>
    <Button x:Name="WmiButton" DockPanel.Dock="Right" Padding="12,7" Margin="10,0" Click="WmiClick" Content="Consultar _WMI" IsEnabled="False"/>
    <ComboBox x:Name="Filter" DockPanel.Dock="Right" Width="150" Margin="10,0,0,0" Padding="8,6"

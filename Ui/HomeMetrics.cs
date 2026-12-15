@@ -13,7 +13,8 @@ public partial class MainWindow
         try{graphics=GraphicsInfo.Adapters().OrderByDescending(x=>x.Type=="dedicada").FirstOrDefault()?.Name??graphics;}catch(Exception){}
         Action<double?,string> Gauge(int column,string label,string subtitle){
             Overview.ColumnDefinitions.Add(new ColumnDefinition());
-            var box=Add(Overview,new Border{Background=new SolidColorBrush(Color.FromRgb(27,27,33)),CornerRadius=new CornerRadius(13),Padding=new Thickness(13,11,13,11)});
+            var box=Add(Overview,new Border{CornerRadius=new CornerRadius(13),Padding=new Thickness(13,11,13,11)});
+            box.SetResourceReference(Border.BackgroundProperty,"PanelSurface");
             Grid.SetColumn(box,column);
             var row=new DockPanel();box.Child=row;
             var dial=new Grid{Width=54,Height=54,Margin=new Thickness(0,0,12,0)};

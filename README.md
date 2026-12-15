@@ -6,9 +6,22 @@ Abra **Abrir.cmd** e clique em **SCAN**. A lista reúne as fontes por dispositiv
 
 - **Atualizar** aparece para versões superiores com ID de hardware exato, fornecedor correspondente e sem indicação de data anterior. A edição protegida confere o pacote antes de pedir autorização administrativa. A prévia não instala drivers e oferece acesso às atualizações opcionais do Windows para ofertas do Windows Update.
 - **Verificar** pede confirmação para baixar e analisar um pacote cujo título não basta para confirmar a compatibilidade. Se houver uma versão aplicável, a lista é atualizada para nova conferência.
-- **Detalhes** informa o resultado do dispositivo ou explica uma correspondência local que exige revisão. **Sem oferta** significa que a busca não identificou versão mais recente nas fontes consultadas. Uma busca parcial pode deixar ofertas de fora.
+- **Detalhes** mostra o estado do dispositivo e orientações conforme o código do Windows. Abra **Detalhes técnicos** para copiar o identificador da instância e a mensagem de diagnóstico. No código 28, **Abrir Windows Update** leva às atualizações opcionais. **Sem oferta** significa que a busca não identificou versão mais recente nas fontes consultadas. Uma busca parcial pode deixar ofertas de fora.
 
 Acesse **Configurações | Ferramentas de drivers** para abrir as consultas individuais, comparar alternativas em **Resultados** ou importar pacotes em **Fontes**. A prévia tem catálogo próprio. A cópia administrativa instalada permanece na versão anterior.
+
+### Atualizar vários drivers
+
+Depois do scan, **Atualizar todos** exibe as versões de origem e destino em uma única confirmação. Na prévia, **Preparar atualizações** baixa e verifica ofertas elegíveis do Windows Update. A ação só aparece quando há candidatos. A classificação indica a prioridade de revisão e se o pacote já foi validado no catálogo. Pacotes piloto, incompatibilidades e itens de risco elevado ficam para revisão individual.
+
+Na edição protegida, cada instalação passa pelo auxiliar administrativo, com autorização do Windows, backup e ponto de restauração. Uma falha ou pedido de reinicialização interrompe a fila. Se a extração isolada falhar, confira a etapa e o código em **Detalhes técnicos**. O aplicativo mantém o isolamento e interrompe o uso desse pacote.
+
+### Game Booster e Saúde
+
+- Use **Monitoramento ultraleve** para reduzir a frequência das leituras. Em **Partidas e relatórios**, confira FPS médio, 1% low e possíveis gargalos. A estabilidade é a razão entre 1% low e FPS médio, limitada a 100%. A comparação automática precisa de duas partidas de pelo menos um minuto com dados de quadros em cada um de dois perfis. O cálculo considera também temperatura, pressão de memória e potência quando disponíveis.
+- Em **Overlay e painel compacto**, escolha fonte, cor, transparência e apresentação em uma linha. Segure Shift ao mover para ignorar o encaixe. FPS depende de captura de quadros e ping depende de uma medição de rede ativa. **N/D** indica leitura indisponível.
+- **Saúde | Verificar saúde** estima a nota com os dados disponíveis. RAM, espaço livre e telas azuis pesam até 20 pontos cada. Temperaturas de CPU e GPU, falhas de aplicativos e atrasos na inicialização pesam até 10 cada. Os eventos abrangem os últimos sete dias. A nota é proporcional à soma dos pesos disponíveis.
+- **Notificações** reúne até 40 avisos da sessão. Em **Configurações**, escolha o fundo e a cor de destaque. O SCAN, a navegação, os controles e o overlay acompanham a seleção. A barra de título permanece preta. Para usar a mesma cor no texto de FPS, escolha **Cor do tema** em **Overlay e painel compacto**.
 
 ### Pesquisar na internet por dispositivo
 
@@ -211,7 +224,7 @@ Dispositivos sem pacote OEM exportável, incluindo muitos casos de código 28, p
 
 ### Utilitários
 
-O diagnóstico resume adaptadores, áudio, vídeo e runtimes registrados. A inspeção PE lê importações normais e tardias sem executar o jogo. Uma DLL não localizada nas pastas consultadas pode ser resolvida pelo Windows de outra forma. A remoção de instância ausente é individual e protegida pelas mesmas exigências de recuperação.
+Em **Saúde**, **Gerar diagnóstico** resume adaptadores, áudio, vídeo e runtimes registrados. A inspeção PE lê importações normais e tardias sem executar o jogo. Uma DLL não localizada nas pastas consultadas pode ser resolvida pelo Windows de outra forma. A remoção de instância ausente é individual e protegida pelas mesmas exigências de recuperação.
 
 ## Game Booster
 
@@ -233,7 +246,7 @@ O teste de rede envia até 20 solicitações ICMP ao destino escolhido. O jitter
 
 ### Painel, perfil Inteligente e benchmark
 
-Ctrl + Alt + F8 alterna o painel com o programa aberto. Em Painel em jogo, escolha conteúdo, canto do monitor principal, tamanho, cor, opacidade e gráfico. A detecção de tela inteira usa as dimensões da janela em primeiro plano e não distingue tela exclusiva de janela sem bordas.
+Ctrl + Alt + F8 alterna o painel com o programa aberto. Em **Ferramentas e preferências | Overlay e painel compacto**, escolha conteúdo, canto do monitor principal, tamanho, cor, opacidade e gráfico. A detecção de tela inteira usa as dimensões da janela em primeiro plano e não distingue tela exclusiva de janela sem bordas.
 
 O perfil Inteligente reduz temporariamente a prioridade dos aplicativos sugeridos após três leituras seguidas sob pressão e a restaura após seis leituras de recuperação. Os aplicativos marcados manualmente seguem a escolha da sessão. O alerta de crescimento da memória privada mostra uma tendência e não confirma vazamento.
 
@@ -281,8 +294,12 @@ A tela inicial exibe indicadores de CPU, GPU e RAM e pausa as leituras quando es
 
 ### Overlay integrado ao Game Booster
 
-Use **Abrir overlay** no Game Booster ou **Ctrl + Alt + G** com o aplicativo em execução. O atalho funciona também na bandeja. Os ícones da barra mostram ou ocultam Desempenho, Game Booster, Áudio, Rede, Segundo plano e Ajustes. Arraste pelo título e clique no alfinete para manter um resumo visível. **Esc** ou o mesmo atalho recolhe a barra. Os resumos deixam passar os cliques para o jogo. A seta circular restaura a disposição inicial. **Ctrl + Alt + F8** alterna o painel compacto e fecha a barra completa.
+Use **Overlay** no Game Booster ou **Ctrl + Alt + G**, inclusive na bandeja. Desempenho e Game Booster aparecem na primeira abertura. Os ícones da barra mostram ou ocultam os seis painéis. Clicar no fundo mantém a edição aberta.
 
-A posição, a visibilidade e a fixação ficam no games.json por jogo. Fora de uma partida reconhecida, o programa usa o layout padrão. Para iniciar com os resumos, marque **Mostrar painéis fixados ao iniciar o jogo** e salve o perfil. Se não houver painel fixado, o programa usa o resumo compacto. A janela completa só se abre por comando do usuário. Prefira jogos em janela ou sem bordas. O modo de tela cheia exclusiva pode ocultar o overlay.
+Arraste o título para mover um painel, inclusive para além das bordas. Arraste qualquer lateral ou canto para ajustar o tamanho. A seta circular recupera painéis fora da tela e restaura a organização inicial. A posição, o tamanho, a visibilidade e a fixação ficam no arquivo de perfil por jogo.
 
-No painel Game Booster, escolha a janela e o perfil antes de ativar. Para trocar o perfil ativo, restaure a sessão e ative o novo perfil. O gráfico usa até 120 intervalos reais entre quadros. A disponibilidade de FPS depende da captura. O mixer usa a saída de áudio padrão do Windows. Use Atualizar mixer quando um aplicativo começar a tocar ou a saída mudar. O resumo fixado de áudio mostra o volume da saída padrão. O controle de rede compartilha o teste do Game Booster e só envia solicitações de ping quando iniciado manualmente. O destino medido é o informado no campo de rede.
+Use o alfinete e pressione **Esc** ou **Ctrl + Alt + G** para voltar ao jogo. Os painéis fixados permanecem visíveis e os cliques passam para o jogo. Em **Ajustes**, escolha **Só FPS**, **Resumo**, **Completo** ou **Uma linha**. A mudança aparece durante a edição. Cada visualização guarda suas dimensões. **Resumir painéis fixados** mostra uma prévia dos painéis compactos. Use a seta no título para abrir os controles temporariamente. **Ctrl + Alt + F8** alterna o painel compacto separado.
+
+Em **Ajustes da sessão**, selecione **Mostrar painéis fixados ao iniciar o jogo** e salve o perfil. Sem painéis fixados, o programa usa o painel compacto. A tela cheia exclusiva pode ocultar o overlay. Prefira jogos em janela ou sem bordas.
+
+No painel Game Booster, escolha a janela e o perfil antes de ativar. Para trocar o perfil ativo, restaure a sessão e ative o novo perfil. O gráfico usa até 120 intervalos reais entre quadros. A disponibilidade de FPS depende da captura. O mixer usa a saída de áudio padrão do Windows. O mixer atualiza a lista automaticamente quando está livre. O resumo fixado de áudio mostra o volume da saída padrão. O controle de rede compartilha o teste do Game Booster e só envia solicitações de ping quando iniciado manualmente. O destino medido é o informado no campo de rede.

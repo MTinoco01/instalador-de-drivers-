@@ -22,11 +22,19 @@ public static class Autopilot
             .GroupBy(h=>Array.IndexOf(modes,h.Mode)).Where(g=>g.Key is 1 or 2 or 3 or 4 or 5 or 8 && g.Count()>=2)
             .Select(g=>new{Mode=g.Key,N=g.Count(),Score=g.Average(h=>
                 .65*Math.Min(target,h.Low!.Value)+.35*Math.Min(target,h.Average!.Value)-
-                Math.Max(0,(h.GpuPeak??0)-78)-Math.Max(0,(h.CpuPeak??0)-82)-(h.Thermal==true?target:0))})
+                Math.Max(0,(h.GpuPeak??0)-78)-Math.Max(0,(h.CpuPeak??0)-82)-(h.Thermal==true?target:0)-
+                LoadPenalty(h))})
             .OrderByDescending(x=>x.Score).ThenBy(x=>x.Mode).ToArray();
         if(rankings.Length<2)return new(5,"Para comparar, registre duas partidas de pelo menos 1 min com FPS e 1% low em cada um de dois perfis.");
         var top=rankings[0];
-        return new(top.Mode,$"{top.N} sessões neste perfil. A comparação prioriza 1% low, média até {target} FPS e temperatura.");
+        return new(top.Mode,$"{top.N} sessões neste perfil. A comparação prioriza 1% low, média até {target} FPS, temperatura, memória e consumo medido.");
+    }
+    static double LoadPenalty(GameLog h)
+    {
+        var samples=h.Analysis?.Timeline;
+        if(samples==null||samples.Length<3)return 0;
+        double pressure=samples.Count(p=>p.Ram>=90||p.Vram>=92)/(double)samples.Length;
+        return pressure*4+Math.Min(3,Math.Max(0,(h.Analysis?.WattsPeak??0)-75)/25);
     }
     public static string Goal(GameLog? h,int fps){
         if(h?.Average is not >0)return $"Meta de {fps} FPS. Grave uma partida com captura de quadros.";

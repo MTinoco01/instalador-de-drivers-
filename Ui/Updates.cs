@@ -116,7 +116,7 @@ public partial class MainWindow
             var reports=await Task.Run(()=>IsolatedImport.Wua(row.Offer));
             await CompareImported(row.Device.InstanceId,reports);
         }
-        catch(Exception ex){output.Text="Falha ao importar · "+ex.Message;}
+        catch(Exception ex){output.Text="Falha ao importar · "+ex.Message;DriverDialog.Failure(this,row.Name,"Importação do driver",ex);}
         finally{busy=importing=false;ShowOffer();}
     }
 }

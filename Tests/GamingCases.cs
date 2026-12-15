@@ -1,10 +1,27 @@
 using Core;
+using System.Text.Json;
 using static ScannerCases;
 
 static class GamingCases
 {
     public static void Run()
     {
+        var legacy=JsonSerializer.Deserialize<PanelSpot>("""{"X":0.1,"Y":0.2,"Open":true,"Pin":true}""");
+        Check(legacy is {Width:0,Height:0,Pin:true,Open:true},"layout anterior sem tamanho");
+        var spot=new PanelSpot(-.05,1.1,true,true,426,232);
+        var views=spot with{Views=new(){["summary"]=new(330,151),["line"]=new(480,88)}};
+        var roundTrip=JsonSerializer.Deserialize<PanelSpot>(JsonSerializer.Serialize(views))!;
+        Check(roundTrip.Width==426 && roundTrip.Views?["summary"].Height==151 && roundTrip.Views["line"].Width==480,
+            "dimensões independentes por visualização do overlay");
+        var layout=new GameData{CompactPins=true,Panels=new(){["test"]=new(){["Rede"]=spot}}};
+        var saved=JsonSerializer.Deserialize<GameData>(JsonSerializer.Serialize(layout))!;
+        Check(saved.CompactPins && saved.Panels["test"]["Rede"]==spot,"tamanho e posição externa do overlay");
+        Check(FrameStats.FrameColumn(["ProcessID"," \"CPUFrameTime\" "])==1 &&
+            FrameStats.FrameColumn(["FrameTime","MsBetweenPresents"])==1,"formatos do PresentMon");
+        var healthy=HealthScore.Evaluate(42,28,null,50,0,0,null);
+        Check(healthy.Value==100&&healthy.Advice.Length==0,"sem penalizar sensor ausente");
+        Check(HealthScore.Evaluate(null,null,null,null,null,null,null).Value==null,"sem nota inventada");
+        Check(HealthScore.Evaluate(98,2,95,93,6,1,2).Value==0,"limites da saúde");
         var game=new GameEntry("Jogo","Steam",@"D:\Games\Demo");
         Check(game.Matches(@"d:\games\demo\bin\test.exe")&&!game.Matches(@"D:\Games\Demo2\test.exe"),"pasta exata");
         var manual=new GameEntry("Manual","Manual",@"D:\Games\test.exe",true);

@@ -11,6 +11,9 @@ public partial class MainWindow
     sealed partial class GameOverlay
     {
         readonly TextBlock fps=Text("Aguardando dados",18),percent=Text("",12,dim);
+        readonly StackPanel meters=new();
+        readonly TextBlock summaryText=Text("Coletando dados",13,dim);
+        string shortStats="Coletando dados",frameInfo="";
         readonly Polyline graph=new(){Stroke=green,StrokeThickness=1.7,Width=267,Height=44};
         readonly Viewbox chartBox=new(){Stretch=Stretch.Fill,Height=44,Visibility=Visibility.Collapsed};
         readonly List<(TextBlock Label,ProgressBar Bar)> gauges=[];
@@ -24,19 +27,21 @@ public partial class MainWindow
             button.Click+=(_,_)=>callback();return button;
         }
         void Performance(){
-            var w=Card("Desempenho","\uE9D9",316);
+            var w=Card("Desempenho","\uE9D9",290);
             var p=w.Body;
             p.Children.Add(fps);fps.FontWeight=FontWeights.SemiBold;fps.Foreground=green;fps.FontSize=21;
             p.Children.Add(percent);
+            summaryText.Margin=new Thickness(0,6,0,0);summaryText.LineHeight=21;
+            p.Children.Add(summaryText);
             graph.Margin=new Thickness(0,5,0,5);graph.HorizontalAlignment=HorizontalAlignment.Left;
-            chartBox.Child=graph;p.Children.Add(chartBox);
+            chartBox.Child=graph;p.Children.Add(chartBox);p.Children.Add(meters);
             foreach(string name in new[]{"CPU","GPU","RAM","VRAM"}){
                 var row=new DockPanel{Margin=new Thickness(0,0,0,3)};
                 var label=Text("Medindo",12,dim);DockPanel.SetDock(label,Dock.Right);row.Children.Add(label);
-                row.Children.Add(Text(name,12));p.Children.Add(row);
+                row.Children.Add(Text(name,12));meters.Children.Add(row);
                 var bar=new ProgressBar{Height=4,Foreground=name switch{"CPU"=>Brushes.LightSkyBlue,"GPU"=>green,"RAM"=>Brushes.Plum,_=>accent},
                     Background=line,BorderThickness=new Thickness(0),Margin=new Thickness(0,0,0,8)};
-                gauges.Add((label,bar));p.Children.Add(bar);
+                gauges.Add((label,bar));meters.Children.Add(bar);
             }
             w.Mini.Text="Medindo desempenho";
         }
@@ -55,50 +60,92 @@ public partial class MainWindow
             var summary=frames?.Summary(true);
             fps.Text=frames==null?"Sem partida ativa":string.IsNullOrEmpty(summary)?"FPS indisponível":summary;
             var stats=frames?.Stats.Read();
-            percent.Text=stats?.Last!=null?$"{stats.Value.Last:F1} ms por quadro"+(stats.Value.Low!=null?$"    1% low {stats.Value.Low:F0} FPS":""):"FPS disponível durante a partida";
+            frameInfo=stats?.Last!=null?$"{stats.Value.Last:F1} ms por quadro"+(stats.Value.Low!=null?$"    1% low {stats.Value.Low:F0} FPS":""):frames==null?"":"Aguardando captura de quadros";
             var values=frames?.Stats.Recent()??[];
             graph.Points=new PointCollection(values.Select((v,i)=>new Point(i*265d/Math.Max(1,values.Length-1),43-Math.Min(50,v)*.84)));
-            graph.Visibility=values.Length>=2&&data.Hud.Chart?Visibility.Visible:Visibility.Collapsed;
-            chartBox.Visibility=graph.Visibility;
-            if(graph.Visibility!=Visibility.Visible)percent.Margin=new Thickness(0,4,0,14);else percent.Margin=new Thickness(0);
-            var perf=widgets["Desempenho"].Mini;
-            perf.Text=string.Join("   ·   ",new[]{summary,sample.Cpu.Length>0?"CPU "+sample.Cpu:null,
+            string vram=sensors.Capacity>0&&sensors.Vram.HasValue?$"{gauges[3].Bar.Value:F0}%":"N/D";
+            summaryText.Text=$"CPU {gauges[0].Label.Text}   |   GPU {gauges[1].Label.Text}\nRAM {sample.Ram}   |   VRAM {vram}";
+            shortStats=string.Join("  |  ",new[]{summary,sample.Cpu.Length>0?"CPU "+sample.Cpu:null,
                 sample.Gpu.Length>0?"GPU "+sample.Gpu:null,sensors.GpuTemp.HasValue?$"{sensors.GpuTemp:F0} °C":null}.Where(x=>!string.IsNullOrEmpty(x)));
-            if(perf.Text.Length==0)perf.Text="RAM "+sample.Ram;
-            perf.Foreground=main.hudWarning==""?light:Brushes.Salmon;
+            if(shortStats.Length==0)shortStats="RAM "+sample.Ram;
+            PerformanceText();
             network.Text=sensors.Net;
             widgets["Rede"].Mini.Text=string.IsNullOrWhiteSpace(main.networkLive)?sensors.Net:main.networkLive;
         }
+        void PerformanceText(){
+            bool detailed=data.Hud.Mode==2;
+            bool warning=main.hudWarning.Length!=0;
+            var ink=data.Hud.Color switch{1=>Brushes.LightGreen,2=>Brushes.SkyBlue,3=>Appearance.Accent,_=>light};
+            fps.FontSize=18+Math.Clamp(data.Hud.Size,0,2)*3;
+            fps.Foreground=warning?Brushes.Salmon:ink;
+            percent.Text=warning?main.hudWarning:frameInfo;
+            percent.Foreground=warning?Brushes.Salmon:dim;
+            percent.Visibility=warning||detailed&&frameInfo.Length>0?Visibility.Visible:Visibility.Collapsed;
+            summaryText.Visibility=data.Hud.Mode==1?Visibility.Visible:Visibility.Collapsed;
+            meters.Visibility=detailed?Visibility.Visible:Visibility.Collapsed;
+            chartBox.Visibility=detailed&&data.Hud.Chart&&graph.Points.Count>=2?Visibility.Visible:Visibility.Collapsed;
+            meters.Margin=new Thickness(0,chartBox.Visibility==Visibility.Visible?0:10,0,0);
+            var mini=widgets["Desempenho"].Mini;
+            mini.Text=data.CompactStats?(main.hudCompact.Length>0?main.hudCompact:"FPS N/D | 1% low N/D | Temp. N/D | Ping N/D"):
+                data.Hud.Mode==0?fps.Text:shortStats;
+            if(warning)mini.Text+=" | "+main.hudWarning;
+            mini.Foreground=warning?Brushes.Salmon:ink;
+        }
+        public void ApplyPresentation(){
+            if(ending)return;
+            PerformanceText();
+            foreach(var w in widgets.Values){
+                Present(w);
+                if(w.Id is not ("Desempenho" or "Game Booster"))
+                    w.Mini.Foreground=data.Hud.Color switch{1=>Brushes.LightGreen,2=>Brushes.SkyBlue,3=>Appearance.Accent,_=>light};
+                if(w.Floating is not Window floating)continue;
+                if((floating.Content==w.Card)==Compact(w)){
+                    floating.Content=null;
+                    if(w.Mini.Parent is Border old)old.Child=null;
+                    floating.Content=PinContent(w);
+                }
+                if(floating.Content is Border content){
+                    content.Opacity=w.Card.Opacity;
+                    if(content!=w.Card)content.MaxWidth=Single(w)?area.Width*.96/scale:w.Card.Width;
+                }
+            }
+        }
         void Booster(ComboBox profile,ComboBox target,Func<string> change,Action authorize,Func<(string status,bool locked,bool canAuthorize)> state){
-            var w=Card("Game Booster","\uE7FC",247);
+            var w=Card("Game Booster","\uE7FC",222);
             var p=w.Body;
             var label=Text("",13);p.Children.Add(label);
             var modes=Add(p,new ComboBox{ItemsSource=profile.ItemsSource,SelectedIndex=profile.SelectedIndex,ToolTip="Perfil da sessão"});
             modes.SelectionChanged+=(_,_)=>{if(modes.SelectedIndex>=0)profile.SelectedIndex=modes.SelectedIndex;};
-            var games=Add(p,new ComboBox{ItemsSource=target.ItemsSource,SelectedItem=target.SelectedItem,ToolTip="Janela do jogo"});
+            var picker=new Grid();p.Children.Add(picker);
+            var games=Add(picker,new ComboBox{ItemsSource=target.ItemsSource,SelectedItem=target.SelectedItem,ToolTip="Janela do jogo"});
+            var placeholder=Text("",13,dim);placeholder.Margin=new Thickness(14,0,36,0);
+            placeholder.IsHitTestVisible=false;picker.Children.Add(placeholder);
             games.DropDownOpened+=(_,_)=>{
                 if(games.ItemsSource!=target.ItemsSource){games.ItemsSource=target.ItemsSource;games.SelectedItem=target.SelectedItem;}
             };
             games.SelectionChanged+=(_,_)=>{if(games.SelectedItem!=null)target.SelectedItem=games.SelectedItem;};
-            var button=ActionButton(p,"Ativar Game Booster",()=>{
+            var button=ActionButton(p,"Ativar",()=>{
                 if(main.busy)return;
                 main.busy=true;
                 try{feedback.Text=main.output.Text=change();}
                 catch(Exception e){feedback.Text=e.Message;}
                 finally{main.busy=false;Tick();}
             });
-            var enabledColor=ColorBrush("#166146");var idleColor=ColorBrush("#AE233B");
+            var enabledColor=ColorBrush("#166146");var idleColor=Appearance.Primary;
             button.FontWeight=FontWeights.SemiBold;button.Margin=new Thickness(0,9,0,0);
             var capture=ActionButton(p,"Autorizar FPS",authorize);
             update+=()=>{
                 var s=state();
                 bool active=main.ownsBoost;
-                label.Text=s.locked?s.status:games.SelectedItem==null&&profile.SelectedIndex==2?"Detectar jogo ao abrir":"Selecione o perfil e o jogo";label.Foreground=active?green:dim;
+                label.Text=s.locked?s.status:profile.SelectedIndex==2?"Maior desempenho e consumo de energia":"Perfil e jogo";
+                label.Foreground=active?green:dim;
+                placeholder.Text=profile.SelectedIndex==2?"Detectar ao abrir":"Selecione um jogo";
+                placeholder.Visibility=games.SelectedItem==null?Visibility.Visible:Visibility.Collapsed;
                 w.Mini.Text=s.status;w.Mini.Foreground=active?green:accent;
                 w.Card.BorderBrush=active?green:accent;
-                modes.Visibility=games.Visibility=s.locked?Visibility.Collapsed:Visibility.Visible;
+                modes.Visibility=s.locked?Visibility.Collapsed:Visibility.Visible;
                 games.IsEnabled=target.IsEnabled;
-                if(!target.IsEnabled)games.Visibility=Visibility.Collapsed;
+                picker.Visibility=target.IsEnabled&&!s.locked?Visibility.Visible:Visibility.Collapsed;
                 capture.Visibility=s.canAuthorize?Visibility.Visible:Visibility.Collapsed;
                 button.Content=s.locked?"Restaurar sessão":"Ativar";
                 button.Background=active?enabledColor:idleColor;
@@ -163,22 +210,53 @@ public partial class MainWindow
             finally{fetching=false;}
         }
         void Options(){
-            var w=Card("Ajustes","\uE713",264);
+            var w=Card("Ajustes","\uE713",258);
             w.PinButton.Visibility=Visibility.Collapsed;
             var p=w.Body;
-            var label=Text("",13);p.Children.Add(label);
-            var slider=Add(p,new Slider{Minimum=40,Maximum=100,TickFrequency=5,IsSnapToTickEnabled=true,Value=data.Hud.Opacity,IsMoveToPointEnabled=true});
-            void Opacity(){
-                label.Text=$"Opacidade    {slider.Value:F0}%";
-                foreach(var item in widgets.Values)item.Card.Opacity=slider.Value/100;
-            }
-            Opacity();
-            slider.ValueChanged+=(_,_)=>{main.hudOpacity!.Value=slider.Value;Opacity();};
+            var mode=Add(p,new ComboBox{ItemsSource=PerformanceModes,
+                SelectedIndex=data.CompactStats?3:Math.Clamp(data.Hud.Mode,0,2),ToolTip="Desempenho"});
+            var compact=Add(p,new CheckBox{Content="Resumir painéis fixados",IsChecked=data.CompactPins,
+                ToolTip="O resumo aparece agora e continua ao voltar ao jogo."});
             var chart=Add(p,new CheckBox{Content="Gráfico de tempo por quadro",IsChecked=data.Hud.Chart});
-            chart.Click+=(_,_)=>{main.hudChart!.IsChecked=chart.IsChecked;main.updateHud?.Invoke();};
-            var compact=Add(p,new CheckBox{Content="Fixar só o resumo",IsChecked=data.CompactPins});
-            compact.Click+=(_,_)=>data.CompactPins=compact.IsChecked==true;
-            LabelLine(p,"Ctrl + Alt + G    Overlay\nCtrl + Alt + F8    Painel compacto");
+            var row=new DockPanel{Margin=new Thickness(0,6,8,0)};
+            p.Children.Add(row);
+            var label=Text("",13);label.Width=120;row.Children.Add(label);
+            var slider=new Slider{Minimum=40,Maximum=100,TickFrequency=5,IsSnapToTickEnabled=true,Value=data.Hud.Opacity,IsMoveToPointEnabled=true};
+            row.Children.Add(slider);
+            void Sync(){
+                label.Text=$"Opacidade  {slider.Value:F0}%";
+                chart.IsEnabled=mode.SelectedIndex==2&&widgets["Desempenho"].Details.Visibility==Visibility.Visible;
+                chart.ToolTip=chart.IsEnabled?"Mostrar quando houver quadros":"Disponível na visualização completa";
+            }
+            update+=Sync;Sync();
+            slider.ValueChanged+=(_,_)=>{main.hudOpacity!.Value=slider.Value;Sync();ApplyPresentation();};
+            chart.Click+=(_,_)=>{main.hudChart!.IsChecked=chart.IsChecked;main.updateHud?.Invoke();ApplyPresentation();};
+            mode.SelectionChanged+=(_,_)=>{
+                if(mode.SelectedIndex<0)return;
+                var perf=widgets["Desempenho"];
+                perf.Open=true;
+                if(mode.SelectedIndex!=3&&data.CompactPins&&perf.Pin){
+                    compact.IsChecked=false;
+                    data.CompactPins=false;
+                }
+                perf.Expanded=false;
+                main.hudMode!.SelectedIndex=mode.SelectedIndex;
+                ApplyPresentation();Paint(perf);Sync();
+                Panel.SetZIndex(w.Card,++z);
+            };
+            compact.Click+=(_,_)=>{
+                data.CompactPins=compact.IsChecked==true;
+                foreach(var item in widgets.Values)item.Expanded=false;
+                if(data.CompactPins&&!HasPins){
+                    var perf=widgets["Desempenho"];perf.Open=perf.Pin=true;Paint(perf);
+                }
+                if(data.CompactPins&&data.CompactStats&&widgets.Values.Count(v=>v.Open&&v.Pin)==1&&widgets["Desempenho"].Pin)
+                    feedback.Text="O desempenho já está em uma linha. Fixe outro painel para resumi-lo.";
+                else feedback.Text=data.CompactPins?"Resumo ativo   |   Use a seta para ver os controles   |   Esc para jogar":
+                    "Painéis completos   |   Arraste pelo título   |   Esc para jogar";
+                ApplyPresentation();Sync();
+            };
+            p.Children.Add(Text("Esc mantém os painéis fixados.",12,dim));
         }
         public void Tick(){
             if(ending)return;
@@ -187,12 +265,12 @@ public partial class MainWindow
             var audio=widgets["Áudio"];
             if(audio.Open&&(Editing||audio.Pin)&&Environment.TickCount64>=nextAudio){
                 if((Editing||!data.CompactPins)&&!audio.Card.IsMouseOver&&!audio.Card.IsKeyboardFocusWithin)loadAudio?.Invoke();
-                nextAudio=Environment.TickCount64+2500;
+                nextAudio=Environment.TickCount64+(data.LightMonitoring?7000:2500);
                 mixer.Refresh();
             }
             var bg=widgets["Segundo plano"];
             if(bg.Open&&(Editing||bg.Pin)&&!fetching&&Environment.TickCount64>=nextApps){
-                nextApps=Environment.TickCount64+6000;
+                nextApps=Environment.TickCount64+(data.LightMonitoring?14000:6000);
                 _=RefreshApps(bg);
             }
         }

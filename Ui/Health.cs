@@ -44,6 +44,7 @@ public partial class MainWindow
         lines.Add($"BIOS    {Registry.GetValue(bios,"BIOSVendor","")} {Registry.GetValue(bios,"BIOSVersion","")} {Registry.GetValue(bios,"BIOSReleaseDate","")}");
         var source=new Sensors();
         var sensor=source.Read();
+        lines.Insert(0,HealthSummary(sensor));
         if(source.CoreClocks.Length>0)lines.Add("Frequência por processador lógico (MHz)    "+string.Join("    ",source.CoreClocks));
         if(sensor.PowerCap.HasValue)lines.Add("Limite de potência da GPU    "+(sensor.PowerCap.Value?"Ativo":"Não atingido"));
         if(source.Fan.HasValue)lines.Add($"Ventoinha da GPU    {source.Fan:F0}%");

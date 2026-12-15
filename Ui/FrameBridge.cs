@@ -46,7 +46,7 @@ sealed class FrameBridge : IDisposable
             using var server=new NamedPipeServerStream("MTinocoFrames"+key,PipeDirection.InOut,1,
                 PipeTransmissionMode.Byte,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly,65536,4096);
             var start=new ProcessStartInfo(exe){
-                UseShellExecute=true,Verb=elevate?"runas":"open",WindowStyle=ProcessWindowStyle.Hidden,
+                UseShellExecute=elevate,CreateNoWindow=true,Verb=elevate?"runas":"",WindowStyle=ProcessWindowStyle.Hidden,
                 WorkingDirectory=Environment.SystemDirectory,
                 Arguments=$"{key} {Environment.ProcessId} {game.Pid} {new DateTime(game.Started,DateTimeKind.Utc).ToFileTimeUtc()}"};
             token.ThrowIfCancellationRequested();

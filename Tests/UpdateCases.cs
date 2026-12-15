@@ -32,6 +32,14 @@ static class UpdateCases
         Check(!Choose([candidate with{Pair=1}],[]).CanUpdate,"ID genérico exige revisão");
         Check(Choose([],[First(o with{Title="Vendor - 1.9.0.0"})]).Version==null,"sem atualizar versão igual");
         Check(Choose([],[higher with{Device=D("outra")}]).Windows==null,"isolar instância");
+        var normal=new Guid("4d36e96e-e325-11ce-bfc1-08002be10318");
+        var ready=new Device{InstanceId="test",ClassGuid=normal,DriverVersion="1.9.0.0",Provider="Vendor",
+            DriverFileTime=device.DriverFileTime,Presence=Presence.Present,InfPath="oem23.inf"};
+        var approved=candidate with{Target=target with{ClassGuid=normal,Stability="validated"}};
+        var expected=DriverChoice.Select(ready,[approved],[],[]);
+        Check(DriverPlan.Eligible(expected)&&DriverPlan.SameOffer(expected,expected),"lote validado");
+        Check(!DriverPlan.SameOffer(expected,expected with{Version=new Version(1,11,0,0)}),"não trocar versão após confirmação");
+        Check(!DriverPlan.Eligible(expected with{Local=candidate}),"piloto fora do lote");
         var rows=UpdateRow.Map(devices,[o,o]);
         Check(rows.Length==2 && rows.All(r=>r.Match=="Hardware" && r.Assessment=="Versão maior no título"),"IDs completos, presença e versão numérica");
         Check(UpdateRow.Map(devices,[o,o with{Revision=2}]).Length==4,"revisões distintas");

@@ -85,10 +85,11 @@ public partial class MainWindow
             if(busy || list.SelectedItem is not CatalogCandidate c || !Ask("Baixar e indexar sem instalar?\n"+c.Title))return;
             busy=downloading=true;Controls();state.Text="Baixando e indexando…";
             try{state.Text=ReportImport(await Task.Run(()=>IsolatedImport.CatalogUpdate(c.Id,stop.Token)))+"\nConsulte Resultados para avaliar o INF.";}
-            catch(Exception ex){state.Text="Falha na importação · "+ex.Message;}
+            catch(Exception ex){state.Text="Falha na importação · "+ex.Message;DriverDialog.Failure(dialog,d.Name,"Importação do driver",ex);}
             finally{busy=downloading=false;Controls();}
         };
         Controls();
+        Appearance.Frame(dialog);
         dialog.ShowDialog();
     }
 }

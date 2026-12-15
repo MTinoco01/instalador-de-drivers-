@@ -228,6 +228,7 @@ public partial class MainWindow
                 WindowStartupLocation=WindowStartupLocation.CenterScreen,ResizeMode=ResizeMode.NoResize,Topmost=true};
             var stack=new StackPanel{Margin=new Thickness(22)};
             prompt.Content=stack;
+        Appearance.Frame(prompt);
             var text=Add(stack,new TextBlock{Text=$"{next} · Reverter em 15 s"});
             var buttons=Bar(stack);
             Add(buttons,new Button{Content="Reverter",IsCancel=true,IsDefault=true});

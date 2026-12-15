@@ -55,10 +55,10 @@ public partial class MainWindow
         readonly Rect area;
         readonly Brush accent,selected;
         bool ending,collapsed;
-        public bool Confirm(string question)=>MessageBox.Show(shell,question,"Game Booster",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+        public bool Confirm(string question)=>DriverDialog.Confirm(shell,question,"Game Booster");
         public bool Editing=>!collapsed&&!ending;
         public bool HasPins=>widgets.Values.Any(w=>w.Pin&&w.Open);
-        static readonly Brush light=ColorBrush("#EFF2FA"),dim=ColorBrush("#B3BBCB"),green=ColorBrush("#68E7B0"),line=ColorBrush("#393A45"),surface=ColorBrush("#FA171820");
+        static readonly Brush light=ColorBrush("#EFF2FA"),dim=ColorBrush("#B3BBCB"),green=ColorBrush("#68E7B0"),line=ColorBrush("#393A45"),surface=Appearance.Overlay;
         static SolidColorBrush ColorBrush(string value)=>new((Color)ColorConverter.ConvertFromString(value));
         static TextBlock Text(string text,double size=14,Brush? color=null)=>new(){
             Text=text,FontSize=size,Foreground=color??light,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap
@@ -82,11 +82,18 @@ public partial class MainWindow
             public bool Open,Pin;
             public Window? Floating;
             public readonly TextBlock Mini=Text(id,13);
+            public readonly TextBlock Preview=Text("",14);
+            public readonly Viewbox PreviewBox=new(){StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(14,0,14,10)};
+            public readonly ScrollViewer Details=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Margin=new Thickness(0,0,5,5)};
+            public Button Expand=null!;
+            public bool Expanded;
+            public string View="full";
+            public Dictionary<string,PanelSize> Sizes=[];
         }
         public GameOverlay(MainWindow owner,GameData games,Action persist,string layout,IntPtr foreground,
             ComboBox profile,ComboBox target,Func<string> change,Action authorize,Func<(string status,bool locked,bool canAuthorize)> state){
             main=owner;data=games;save=persist;key=layout;previous=foreground;
-            accent=(Brush)owner.FindResource("Highlight");selected=(Brush)owner.FindResource("HighlightSurface");
+            accent=Appearance.Accent;selected=Appearance.Selected;
             var screen=System.Windows.Forms.Screen.FromHandle(foreground).Bounds;
             var dpi=VisualTreeHelper.GetDpi(owner);
             area=new Rect(screen.Left/dpi.DpiScaleX,screen.Top/dpi.DpiScaleY,screen.Width/dpi.DpiScaleX,screen.Height/dpi.DpiScaleY);
@@ -128,7 +135,6 @@ public partial class MainWindow
             foreach(var item in new[]{strip,foot}){
                 item.LayoutTransform=new ScaleTransform(scale,scale);Panel.SetZIndex(item,100000);
             }
-            // A click on the background must not change edit mode or the pinned panels.
         }
         int z;
         Widget Card(string id,string glyph,double height){
@@ -138,40 +144,89 @@ public partial class MainWindow
             tools.Children.Add(icon);
             var box=new DockPanel();
             var header=new DockPanel{Background=Brushes.Transparent,Height=45,Margin=new Thickness(16,0,8,0),Cursor=Cursors.SizeAll};
-            var pin=Key("\uE718","Fixar "+id,()=>{w.Pin=!w.Pin;Paint(w);});
+            var pin=Key("\uE718","Fixar "+id,()=>{w.Pin=!w.Pin;w.Expanded=false;Paint(w);});
             var hide=Key("\uE711","Ocultar "+id,()=>{w.Open=false;Paint(w);});
             hide.FontSize=12;pin.FontSize=14;
             foreach(var b in new[]{hide,pin}){DockPanel.SetDock(b,Dock.Right);header.Children.Add(b);}
+            var expand=Key("\uE70D","Mostrar controles",()=>{w.Expanded=!w.Expanded;Present(w);});
+            expand.FontSize=12;DockPanel.SetDock(expand,Dock.Right);header.Children.Add(expand);
             var symbol=Text(glyph,16,accent);symbol.FontFamily=new("Segoe MDL2 Assets");symbol.Margin=new Thickness(0,0,9,0);
             header.Children.Add(symbol);
             var name=Text(id,15);name.FontWeight=FontWeights.SemiBold;header.Children.Add(name);
             DockPanel.SetDock(header,Dock.Top);box.Children.Add(header);
             var body=new StackPanel{Margin=new Thickness(16,4,16,12)};
-            box.Children.Add(new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Margin=new Thickness(0,0,5,5)});
+
             var layer=new Grid{Children={box}};
             var card=Box(layer);card.Width=318;card.Height=height;card.LayoutTransform=new ScaleTransform(scale,scale);
             canvas.Children.Add(card);widgets[id]=w=new(id,card,body,icon,pin,hide,height);
+            w.Expand=expand;
+            w.Preview.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding("Text"){Source=w.Mini});
+            w.Preview.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=w.Mini});
+            w.PreviewBox.Child=w.Preview;
+            w.Details.Content=body;
+            box.Children.Add(new Grid{Children={w.Details,w.PreviewBox}});
             AddGrips(w,layer);
             card.PreviewMouseDown+=(_,_)=>Panel.SetZIndex(card,++z);
             Point? down=null;
             header.MouseLeftButtonDown+=(_,e)=>{
                 var p=e.GetPosition(canvas);down=new Point(p.X-Canvas.GetLeft(card),p.Y-Canvas.GetTop(card));
-                header.CaptureMouse();Panel.SetZIndex(card,++z);e.Handled=true;
+                header.CaptureMouse();e.Handled=true;
             };
             header.MouseMove+=(_,e)=>{
                 if(down is not Point start||!header.IsMouseCaptured)return;
-                var p=e.GetPosition(canvas);Move(w,p.X-start.X,p.Y-start.Y);
+                var p=e.GetPosition(canvas);
+                var x=p.X-start.X;var y=p.Y-start.Y;
+                if(data.SnapPanels && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)){
+                    foreach(var other in widgets.Values.Where(v=>v!=w&&v.Open)){
+                        var a=Canvas.GetLeft(other.Card);var b=Canvas.GetTop(other.Card);
+                        var right=a+other.Card.Width*scale;var bottom=b+other.Card.Height*scale;
+                        double width=card.Width*scale,height=card.Height*scale;
+                        double Snap(double value,params double[] guides)=>guides.FirstOrDefault(g=>Math.Abs(value-g)<8*scale,value);
+                        if(y<bottom+20&&y+height>b-20)x=Snap(x,a,right-width,right+10*scale,a-width-10*scale);
+                        if(x<right+20&&x+width>a-20)y=Snap(y,b,bottom-height,bottom+10*scale,b-height-10*scale);
+                    }
+                }
+                Move(w,x,y);
             };
             header.MouseLeftButtonUp+=(_,_)=>{down=null;header.ReleaseMouseCapture();};
             return w;
         }
         void Paint(Widget w){
+            Present(w);
             w.Card.Visibility=w.Open?Visibility.Visible:Visibility.Hidden;
             if(w.Open)Panel.SetZIndex(w.Card,++z);
             w.Icon.Background=w.Open?selected:Brushes.Transparent;w.Icon.Foreground=w.Open?accent:dim;
             w.PinButton.Background=w.Pin?selected:Brushes.Transparent;w.PinButton.Foreground=w.Pin?accent:dim;
             w.PinButton.ToolTip=(w.Pin?"Desafixar ":"Fixar ")+w.Id;
             System.Windows.Automation.AutomationProperties.SetName(w.PinButton,(string)w.PinButton.ToolTip);
+        }
+        bool Single(Widget w)=>w.Id=="Desempenho"&&data.CompactStats;
+        bool Compact(Widget w)=>Single(w)||w.Pin&&data.CompactPins;
+        void Present(Widget w){
+            bool single=Single(w);
+            bool allowPreview=Compact(w);
+            bool preview=allowPreview&&!w.Expanded;
+            w.Expand.Visibility=Editing&&allowPreview?Visibility.Visible:Visibility.Collapsed;
+            w.Expand.Content=w.Expanded?"\uE70E":"\uE70D";
+            w.Expand.ToolTip=w.Expanded?"Mostrar resumo":"Mostrar controles";
+            System.Windows.Automation.AutomationProperties.SetName(w.Expand,(string)w.Expand.ToolTip);
+            w.Details.Visibility=preview?Visibility.Collapsed:Visibility.Visible;
+            w.PreviewBox.Visibility=preview?Visibility.Visible:Visibility.Collapsed;
+            w.Preview.FontSize=w.Mini.FontSize=12+Math.Clamp(data.Hud.Size,0,2)*2;
+            w.Preview.TextWrapping=w.Mini.TextWrapping=single?TextWrapping.NoWrap:TextWrapping.Wrap;
+            string view=preview?(single?"line":"pin"):
+                w.Id=="Desempenho"?data.Hud.Mode switch{0=>"fps",1=>"summary",_=>"full"}:"full";
+            if(view!=w.View){
+                w.Sizes[w.View]=new(w.Card.Width,w.Card.Height);
+                w.View=view;
+                var size=w.Sizes.GetValueOrDefault(view);
+                w.Card.Width=size is {Width:>=218}?size.Width:
+                    view=="line"?Math.Min(510,area.Width*.94/scale):w.Sizes["full"].Width;
+                w.Card.Height=size is {Height:>=80}?size.Height:view switch{
+                    "line"=>86,"pin"=>98,"fps"=>108,"summary"=>154,_=>w.DefaultHeight};
+            }
+            w.Preview.MaxWidth=single?double.PositiveInfinity:Math.Max(180,w.Card.Width-32);
+            w.Card.Opacity=w.Id=="Ajustes"?1:Math.Clamp(data.Hud.Opacity,40,100)/100d;
         }
         static void Move(Widget w,double x,double y){
             Canvas.SetLeft(w.Card,x);
@@ -192,6 +247,11 @@ public partial class MainWindow
                     Margin=new Thickness(dx==0?14:0,dy==0?14:0,dx==0?14:0,dy==0?14:0),
                     Cursor=dx==0?Cursors.SizeNS:dy==0?Cursors.SizeWE:dx==dy?Cursors.SizeNWSE:Cursors.SizeNESW
                 };
+                if(dx==1&&dy==1){
+                    var grip=new System.Windows.Shapes.Path{Data=Geometry.Parse("M1,9 L9,1 M6,9 L9,6"),
+                        Stroke=dim,StrokeThickness=1.4,Opacity=.65,IsHitTestVisible=false};
+                    handle.Child=grip;
+                }
                 Point start=default;
                 Rect original=default;
                 handle.MouseLeftButtonDown+=(_,e)=>{
@@ -209,8 +269,8 @@ public partial class MainWindow
         }
         void Resize(Widget w,Rect original,Vector delta,int dx,int dy){
             double width=Math.Max(218,(original.Width+dx*delta.X)/scale);
-            double height=Math.Max(112,(original.Height+dy*delta.Y)/scale);
-            w.Card.Width=width;w.Card.Height=height;
+            double height=Math.Max(w.View=="full"?112:80,(original.Height+dy*delta.Y)/scale);
+            w.Card.Width=width;w.Card.Height=height;Present(w);
             Move(w,dx<0?original.Right-width*scale:original.Left,dy<0?original.Bottom-height*scale:original.Top);
         }
         void Arrange(bool reset){
@@ -220,26 +280,48 @@ public partial class MainWindow
             foreach(var w in widgets.Values){
                 var spot=saved?.GetValueOrDefault(w.Id);
                 w.Open=spot?.Open??i<2;w.Pin=w.Id!="Ajustes" && (spot?.Pin??i==0);
+                w.View="full";w.Expanded=false;
+                w.Sizes=spot?.Views==null?[]:new(spot.Views);
                 w.Card.Width=spot is {Width:>=218}?spot.Width:318;
                 w.Card.Height=spot is {Height:>=112}?spot.Height:w.DefaultHeight;
                 if(spot!=null)Move(w,spot.X*area.Width,spot.Y*area.Height);
                 else Move(w,i switch{0 or 3=>x,1 or 2=>right,_=>(area.Width-318*scale)/2},
-                    i switch{2=>y+259*scale,3=>y+330*scale,5=>y+280*scale,_=>y});
+                    i switch{2=>y+237*scale,3=>y+305*scale,5=>y+280*scale,_=>y});
                 Paint(w);i++;
             }
         }
         void Persist(){
-            data.Panels[key]=widgets.Values.ToDictionary(w=>w.Id,w=>new PanelSpot(Canvas.GetLeft(w.Card)/area.Width,Canvas.GetTop(w.Card)/area.Height,w.Open,w.Pin,w.Card.Width,w.Card.Height));
+            data.Panels[key]=widgets.Values.ToDictionary(w=>w.Id,w=>{
+                w.Sizes[w.View]=new(w.Card.Width,w.Card.Height);
+                var full=w.Sizes["full"];
+                var sizes=new Dictionary<string,PanelSize>(w.Sizes);
+                sizes.Remove("full");
+                return new PanelSpot(Canvas.GetLeft(w.Card)/area.Width,Canvas.GetTop(w.Card)/area.Height,w.Open,w.Pin,full.Width,full.Height)
+                    {Views=sizes.Count==0?null:sizes};
+            });
             try{save();}catch(Exception ex){main.output.Text="Não foi possível salvar o overlay. "+ex.Message;}
         }
         public void Show(bool pinsOnly){
-            Arrange(false);
+            Arrange(false);ApplyPresentation();
             if(widgets["Áudio"] is {Open:true} audio && (!pinsOnly||audio.Pin)){loadAudio?.Invoke();nextAudio=Environment.TickCount64+2500;}
             if(pinsOnly){Tick();Collapse();return;}
             shell.Show();shell.Activate();shell.UpdateLayout();
+            if(!data.LightMonitoring&&SystemParameters.ClientAreaAnimation)strip.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.4,1,TimeSpan.FromMilliseconds(140)));
             foreach(var item in new[]{strip,foot})Canvas.SetLeft(item,(area.Width-item.ActualWidth*scale)/2);
             Canvas.SetTop(strip,12*scale);Canvas.SetTop(foot,area.Height-foot.ActualHeight*scale-14*scale);
             Tick();
+        }
+        Border PinContent(Widget w){
+            canvas.Children.Remove(w.Card);
+            w.Expanded=false;Present(w);
+            if(Compact(w)){
+                var content=Box(w.Mini);content.Padding=new Thickness(11,7,11,7);
+                content.MaxWidth=Single(w)?area.Width*.96/scale:w.Card.Width;
+                content.LayoutTransform=new ScaleTransform(scale,scale);
+                return content;
+            }
+            w.PinButton.Visibility=w.HideButton.Visibility=w.Expand.Visibility=Visibility.Collapsed;
+            return w.Card;
         }
         public void Collapse(){
             if(!Editing)return;
@@ -248,31 +330,29 @@ public partial class MainWindow
             collapsed=true;
             if(widgets["Áudio"] is not {Open:true,Pin:true})mixer.Dispose();
             foreach(var w in widgets.Values.Where(w=>w.Pin&&w.Open)){
-                bool compact=data.CompactPins;
-                Border content;
-                if(compact){
-                    content=Box(w.Mini);content.Padding=new Thickness(11,7,11,7);
-                    w.Mini.FontSize=12+data.Hud.Size*2;
-                    content.MaxWidth=w.Card.Width;
-                    content.Opacity=w.Card.Opacity;
-                    content.LayoutTransform=new ScaleTransform(scale,scale);
-                }else{
-                    canvas.Children.Remove(w.Card);
-                    w.PinButton.Visibility=w.HideButton.Visibility=Visibility.Collapsed;
-                    content=w.Card;
-                }
+                var content=PinContent(w);
                 var window=new Window{ShowInTaskbar=false,ShowActivated=false,Topmost=true,AllowsTransparency=true,Background=Brushes.Transparent,
                     ResizeMode=ResizeMode.NoResize,WindowStyle=WindowStyle.None,Content=content,SizeToContent=SizeToContent.WidthAndHeight,
                     Left=area.Left+Canvas.GetLeft(w.Card),Top=area.Top+Canvas.GetTop(w.Card)};
                 w.Floating=window;
+                if(data.AutoFade&&main.ownsBoost)window.Opacity=.78;
                 window.SourceInitialized+=(_,_)=>{
                     var hwnd=new WindowInteropHelper(window).Handle;
                     SetWindowLongW(hwnd,-20,GetWindowLongW(hwnd,-20)|0x20|0x08000000|0x80);
                 };
                 window.Show();
             }
+            ApplyPresentation();
             if(wasOpen&&previous!=IntPtr.Zero&&IsWindow(previous))SetForegroundWindow(previous);
             if(!HasPins)Close();
+        }
+        public void Alert(string warning){
+            if(ending)return;
+            foreach(var w in widgets.Values){
+                if(w.Floating!=null)w.Floating.Opacity=data.AutoFade&&main.ownsBoost&&warning.Length==0?.78:1;
+            }
+            var perf=widgets["Desempenho"];
+            perf.Card.BorderBrush=warning.Length>0?Brushes.Salmon:line;
         }
         public void Close(){
             if(ending)return;

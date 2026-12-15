@@ -13,7 +13,7 @@ public partial class MainWindow
         var icons=new Dictionary<string,string>{
             ["Início"]="\uE80F",["Dispositivos"]="\uE772",["Atualizações"]="\uE895",
             ["Resultados"]="\uE9D5",["Fontes"]="\uE8B7",
-            ["Backups"]="\uE777",["Dispositivos do PC"]="\uE90F",["Game Boost"]="\uE7FC",["Saúde"]="\uEB51",["Configurações"]="\uE713"};
+            ["Backups"]="\uE777",["Dispositivos do PC"]="\uE90F",["Game Boost"]="\uE7FC",["Saúde"]="\uEB51",["Notificações"]="\uE7ED",["Configurações"]="\uE713"};
         foreach(TabItem tab in Pages.Items)
         {
             var name=tab.Header.ToString()!;
@@ -26,12 +26,19 @@ public partial class MainWindow
             System.Windows.Automation.AutomationProperties.SetName(tab,tab==Home?"Drivers":name);
         }
         output.Visibility=Visibility.Collapsed;
+        output.TextChanged+=(_,_)=>{
+            if(Pages.SelectedItem is TabItem {Header:"Game Boost"})
+                output.Visibility=output.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
+        };
         Pages.SelectionChanged+=async (_,e)=>{
             if(e.OriginalSource!=Pages)return;
+            FadePage();
+            if(Pages.SelectedItem==notifications){output.Visibility=Visibility.Collapsed;DrawFeed();return;}
             output.Visibility=Pages.SelectedItem==Home?Visibility.Collapsed:Visibility.Visible;
             if(Pages.SelectedItem is TabItem {Header:"Game Boost"})
             {
-                output.Text=GameBoost.Pending?"Use Restaurar sessão para desfazer os ajustes.":"Desempenho aplica o plano Alto desempenho e pode aumentar o consumo de energia.";
+                output.Text=GameBoost.Pending?"Use Restaurar sessão para desfazer os ajustes.":"";
+                if(!GameBoost.Pending)output.Visibility=Visibility.Collapsed;
                 return;
             }
             if(Pages.SelectedItem is TabItem {Header:"Saúde"}){output.Text="Use Verificar saúde ou calcule uma prévia de limpeza.";return;}
@@ -61,7 +68,8 @@ public partial class MainWindow
         if(scanning || running || busy || waiting!=null || importing){
             ScanHint.Text="Aguarde a operação atual e tente novamente.";return;
         }
-        scanning=true;
+        scanning=true;ScanProgress.Visibility=Visibility.Visible;
+        transfers.Clear();
         bool online=Online.IsChecked==true;
         ScanButton.IsEnabled=Online.IsEnabled=Rescan.IsEnabled=false;
         ScanLabel.Text="...";
@@ -124,6 +132,7 @@ public partial class MainWindow
             scanPartial=partial || vendorStop.IsCancellationRequested;
             ScanNotes.Text=string.Join("\n",notes.Prepend($"Catálogo local · {scanLocal.Length} correspondências. Windows Update · {scanOffers.Length} ofertas."));
             ShowDrivers(devices,false);
+            Notify(ResultTitle.Text+" | "+Coverage.Text);
             ScanHint.Text=vendorStop.IsCancellationRequested?"Busca interrompida. Os resultados parciais foram mantidos.":
                 ScanSummary();
         }
@@ -133,6 +142,7 @@ public partial class MainWindow
             if(Dashboard.Visibility==Visibility.Visible){ResultTitle.Text="Busca interrompida";ScanNotes.Text=ex.Message;}
         }
         finally{
+            ScanProgress.Visibility=Visibility.Collapsed;
             vendorWait=null;scanning=false;ScanLabel.Text="SCAN";
             ScanButton.IsEnabled=Online.IsEnabled=Rescan.IsEnabled=true;
             StopWaiting.Visibility=Visibility.Collapsed;

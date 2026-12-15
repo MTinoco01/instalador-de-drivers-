@@ -12,8 +12,14 @@ public partial class MainWindow
     DriverLine[] driverLines=[];
     bool scanOnline,scanPartial;
 
-    sealed record DriverLine(DriverChoice Choice)
+    sealed record DriverLine(DriverChoice Choice) : System.ComponentModel.INotifyPropertyChanged
     {
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        string? stage;
+        public string Status=>stage??(CanUpdate?DriverPlan.Priority(Choice)+" | "+DriverPlan.Rating(Choice):Source);
+        public void SetStage(string? value){
+            stage=value;PropertyChanged?.Invoke(this,new(nameof(Status)));
+        }
         public Device Device=>Choice.Device;
         public bool CanUpdate=>Choice.CanUpdate;
         public bool Review=>!CanUpdate && (Choice.Local!=null || Choice.Windows!=null || Choice.Catalog!=null);
@@ -26,7 +32,8 @@ public partial class MainWindow
         public string Source=>Choice.Local!=null?"Pacote local":Choice.Windows!=null?"Windows Update":
             Choice.Catalog!=null?"Catálogo · a confirmar":"";
         public string Description=>$"{Device.Name}\n{Subtitle}\n{Device.InstanceId}";
-        public string Detail=>Choice.Local?.Summary??Choice.Windows?.Offer.Title??Choice.Catalog?.Title??
+        public string Detail=>(string.IsNullOrEmpty(Source)?"":Source+" | "+DriverPlan.Priority(Choice)+"\n")+OfferDetail;
+        string OfferDetail=>Choice.Local!=null?$"{DriverPlan.Rating(Choice)} | {Choice.Local.Summary}":Choice.Windows?.Offer.Title??Choice.Catalog?.Title??
             "Nenhuma versão mais recente identificada nas fontes consultadas.";
     }
 
@@ -60,8 +67,11 @@ public partial class MainWindow
         driverLines=devices.DistinctBy(d=>d.InstanceId,eq).Select(d=>new DriverLine(DriverChoice.Select(
             d,local[d.InstanceId],windows[d.InstanceId],hints[d.InstanceId])))
             .OrderByDescending(r=>r.CanUpdate).ThenByDescending(r=>r.Device.ActiveProblem!=null)
-            .ThenByDescending(r=>r.Review).ThenBy(r=>r.Device.Name).ToArray();
+            .ThenByDescending(r=>DriverPlan.Eligible(r.Choice)).ThenByDescending(r=>r.Review).ThenBy(r=>r.Device.Name).ToArray();
+        foreach(var line in driverLines)line.SetStage(transfers.GetValueOrDefault(line.Device.InstanceId));
         int count=driverLines.Count(r=>r.CanUpdate);
+        UpdateAll.Visibility=searching||queueStop==null&&!driverLines.Any(r=>DriverPlan.Eligible(r.Choice)&&(Provisioned||r.Choice.Windows!=null))?Visibility.Collapsed:Visibility.Visible;
+        if(queueStop==null)UpdateAll.Content=Provisioned?"Atualizar todos":"Preparar atualizações";
         ResultTitle.Text=searching?"Buscando atualizações…":count switch{
             0=>"Nenhuma atualização identificada",1=>"1 atualização disponível",_=>$"{count} atualizações disponíveis"};
         string mode=scanOnline?"Pesquisa online":"Pesquisa local";
@@ -96,8 +106,7 @@ public partial class MainWindow
         if(running || busy || importing || waiting!=null){ScanHint.Text="Aguarde a operação em andamento.";return;}
         var device=line.Device;
         if(!line.CanUpdate && !line.Review){
-            MessageBox.Show(this,$"{line.Description}\n\nVersão instalada   {line.Installed}\n{line.Detail}",
-                "Detalhes do driver",MessageBoxButton.OK,MessageBoxImage.Information);
+            DriverDialog.Details(this,device,line.Installed,line.Detail).ShowDialog();
             return;
         }
         var scan=current;
@@ -105,12 +114,13 @@ public partial class MainWindow
             ScanHint.Text="O inventário mudou. Clique em Novo scan para atualizar a lista.";return;
         }
         busy=true;
-        Rescan.IsEnabled=Findings.IsEnabled=false;
+        Rescan.IsEnabled=Findings.IsEnabled=UpdateAll.IsEnabled=false;
+        ScanProgress.Visibility=Visibility.Visible;
         try{
             var choice=line.Choice;
             if(choice.Local!=null && line.Review){
-                MessageBox.Show(this,DescribeMatch(new(device,choice.Local)).Split("\n\nINF")[0],
-                    "Revisar compatibilidade",MessageBoxButton.OK,MessageBoxImage.Information);
+                new DriverDialog(this,device.Name,"Versão instalada   "+line.Installed,"Revisar compatibilidade",
+                    choice.Local.Summary,DescribeMatch(new(device,choice.Local)),warning:true).ShowDialog();
                 return;
             }
             if(line.CanUpdate && Requirements(ActionKind.Install) is {Length:>0} missing){
@@ -121,15 +131,14 @@ public partial class MainWindow
                     if(Ask($"{line.Description}\n{line.Installed} → {line.Latest}\n\n{reason}\n\nAbrir as atualizações opcionais do Windows para procurar esse driver?"))
                         Process.Start(new ProcessStartInfo("ms-settings:windowsupdate-optionalupdates"){UseShellExecute=true});
                 }
-                else MessageBox.Show(this,reason,"Preparar instalação",MessageBoxButton.OK,MessageBoxImage.Information);
+                else new DriverDialog(this,device.Name,"Versão instalada   "+line.Installed,"Preparar instalação",
+                    reason,string.Join("\n",missing),warning:true).ShowDialog();
                 return;
             }
             if(choice.Local==null){
                 if(!Ask($"{device.Name}\n{line.Detail}\n\nBaixar o pacote de {line.Source} e verificar a compatibilidade?\nA instalação exige outra confirmação."))return;
                 ScanHint.Text="Baixando e verificando o pacote…";
-                var reports=choice.Windows is UpdateRow update?
-                    await Task.Run(()=>IsolatedImport.Wua(update.Offer)):
-                    await Task.Run(()=>IsolatedImport.CatalogUpdate(choice.Catalog!.Package!.Value,stop.Token));
+                var reports=await FetchDriver(line);
                 if(stop.IsCancellationRequested)return;
                 if(current!=scan){ScanHint.Text="O inventário mudou. Faça um novo scan.";return;}
                 var ranked=await RankImported(device,reports);
@@ -150,9 +159,15 @@ public partial class MainWindow
             }
             if(current!=scan || running){ScanHint.Text="O inventário mudou. Faça um novo scan.";return;}
             ScanHint.Text="Aguardando autorização para atualizar o driver…";
+            Stage(line,"Backup e instalação");
             ScanHint.Text=await InstallDriver(new(device,choice.Local!));
+            Notify(device.Name+" | "+ScanHint.Text);
         }
-        catch(Exception ex){LogFailure("Atualização de driver",ex);ScanHint.Text="Operação interrompida. "+ex.Message;}
-        finally{busy=false;Rescan.IsEnabled=Findings.IsEnabled=true;}
+        catch(Exception ex){
+            LogFailure("Atualização de driver",ex);
+            ScanHint.Text="Operação interrompida. "+ex.Message;
+            DriverDialog.Failure(this,device.Name,"Atualização de driver",ex);
+        }
+        finally{Stage(line,null);busy=false;ScanProgress.Visibility=Visibility.Collapsed;Rescan.IsEnabled=Findings.IsEnabled=UpdateAll.IsEnabled=true;}
     }
 }
