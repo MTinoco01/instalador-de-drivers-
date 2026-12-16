@@ -50,7 +50,10 @@ public partial class MainWindow
         readonly Border strip,foot;
         readonly IntPtr previous;
         string key;
-        public void SessionKey(string path){key=path;}
+        public void SessionKey(string path){
+            if(key==path)return;
+            Persist();key=path;Arrange(false);ApplyPresentation();
+        }
         readonly double scale;
         readonly Rect area;
         readonly Brush accent,selected;
@@ -206,7 +209,7 @@ public partial class MainWindow
             System.Windows.Automation.AutomationProperties.SetName(w.PinButton,(string)w.PinButton.ToolTip);
         }
         bool Single(Widget w)=>w.Id=="Desempenho"&&data.CompactStats;
-        bool Compact(Widget w)=>Single(w)||w.Pin&&data.CompactPins;
+        bool Compact(Widget w)=>Single(w)||w.Pin&&(data.CompactPins||!Editing&&main.MinimalSession);
         void Present(Widget w){
             bool single=Single(w);
             bool allowPreview=Compact(w);

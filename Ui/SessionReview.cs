@@ -70,7 +70,7 @@ sealed class SessionRecorder:IDisposable
         if(detail.PowerCap==true)powerLimits++;
         if(detail.Power is double w)peak=Math.Max(w,peak??0);
         var point=new Moment((int)elapsed.Elapsed.TotalSeconds,Percent(basic.Cpu),Percent(basic.Gpu),
-            (int?)detail.Usage,detail.Capacity>0?(int?)(100*detail.Vram/detail.Capacity):null,diskUse,delta,detail.Power,delta>0?background:null);
+            (int?)detail.Usage,detail.Capacity>0?(int?)(100*detail.Vram/detail.Capacity):null,diskUse,delta,detail.Power,delta>0?background:null,detail.CpuTemp,detail.GpuTemp);
         history.Enqueue(point);if(history.Count>180)history.Dequeue();
         if(delta>0){
             incidents.Add(point);

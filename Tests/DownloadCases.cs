@@ -11,6 +11,12 @@ static class DownloadCases
     static readonly byte[] All=[1,2,3,4];
     static readonly string Hash=Convert.ToHexString(SHA256.HashData(All));
 
+    sealed class Recorder : IProgress<TransferProgress>
+    {
+        public List<TransferProgress> Samples {get;}=[];
+        public void Report(TransferProgress value)=>Samples.Add(value);
+    }
+
     sealed class Script(params Func<HttpRequestMessage,HttpResponseMessage>[] steps):HttpMessageHandler
     {
         int index;
@@ -52,6 +58,26 @@ static class DownloadCases
         try{await action();}catch(T){return;}
         throw new Exception($"Esperado {typeof(T).Name}");
     }
+    static void CheckWindowsProgress()
+    {
+        dynamic job=new System.Dynamic.ExpandoObject(),api=new System.Dynamic.ExpandoObject();
+        bool cleaned=false;
+        job.IsCompleted=false;
+        job.GetProgress=(Func<object>)(()=>{
+            job.IsCompleted=true;
+            dynamic info=new System.Dynamic.ExpandoObject();
+            info.TotalBytesDownloaded=30m;
+            info.TotalBytesToDownload=120m;
+            return info;
+        });
+        job.CleanUp=(Action)(()=>cleaned=true);
+        api.BeginDownload=(Func<object,object,object?,object>)((_,_,_)=>job);
+        api.EndDownload=(Func<object,object>)(j=>j);
+        var progress=new Recorder();
+        var result=WindowsUpdates.DownloadUpdate((object)api,progress);
+        Check(cleaned && ReferenceEquals(result,job) && progress.Samples.Single().Percent==25,"progresso WUA e liberação");
+    }
+
     public static async Task Run(string root)
     {
         foreach(string mode in new[]{"normal","redirect","corrupt","range","expired","weak","broken","ignored","changed"})
@@ -80,15 +106,26 @@ static class DownloadCases
             if(mode is "redirect" or "corrupt" or "range" or "expired" or "changed")steps.Add(Full);
             var script=new Script(steps.ToArray());
             using var client=new HttpClient(script);
-            Task<string> Fetch()=>Download.Fetch(client,dir,Url,Hash,default);
+            var progress=new Recorder();
+            Task<string> Fetch()=>Download.Fetch(client,dir,Url,Hash,default,progress);
             await Fail<EndOfStreamException>(Fetch);
             if(mode=="broken")File.WriteAllText(Directory.GetFiles(dir,"*.etag",SearchOption.AllDirectories).Single(),"invalid");
+            Check(progress.Samples[0] is {Received:2,Total:4,Percent:50},"progresso parcial");
             string file=await Fetch();
+            Check(progress.Samples[^1] is {Received:4,Total:4,Percent:100,BytesPerSecond:>=0},"progresso final "+mode);
             Check(File.ReadAllBytes(file).SequenceEqual(All),"conteúdo após retomada "+mode);
             File.Delete(file+".json");
             Check(await Fetch()==file && File.Exists(file+".json"),"recuperação dos metadados do cache");
             script.Done();
         }
+        var unknown=new Recorder();
+        var stream=new Script(_=>new HttpResponseMessage(HttpStatusCode.OK){
+            Content=new StreamContent(new MemoryStream(All)){Headers={ContentLength=null}}});
+        using(var client=new HttpClient(stream)){
+            await Download.Fetch(client,Path.Combine(root,"unknown"),Url,Hash,default,unknown);
+            Check(unknown.Samples[^1] is {Received:4,Percent:null},"sem tamanho informado");
+        }
+        CheckWindowsProgress();
         var invalid=new Script(Full,_=>Redirect("https://example.invalid/file.cab"));
         using var http=new HttpClient(invalid);
         string rejected=Path.Combine(root,"rejected");

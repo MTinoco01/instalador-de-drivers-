@@ -4,12 +4,14 @@ public record FrameRange(double? Minimum,double? Maximum,double? LowPointOne)
 {
     public override string ToString()=>Minimum.HasValue?$"FPS instantâneo    mín. {Minimum:F1}    máx. {Maximum:F1}"+(LowPointOne.HasValue?$"    0,1% low {LowPointOne:F1}":""):"";
 }
-public record Moment(int Second,int? Cpu,int? Gpu,int? Ram,int? Vram,int? Disk,int Slow,double? Watts,string? Background)
+public record Moment(int Second,int? Cpu,int? Gpu,int? Ram,int? Vram,int? Disk,int Slow,double? Watts,string? Background,double? CpuTemperature=null,double? GpuTemperature=null)
 {
     public string Context(){
         var values=new List<string>();
         void Add(string name,int? value){if(value.HasValue)values.Add($"{name} {value}%");}
         Add("CPU",Cpu);Add("GPU",Gpu);Add("RAM",Ram);Add("VRAM",Vram);Add("Disco",Disk);
+        if(CpuTemperature.HasValue)values.Add($"CPU {CpuTemperature:F0} °C");
+        if(GpuTemperature.HasValue)values.Add($"GPU {GpuTemperature:F0} °C");
         if(Background!=null)values.Add(Background);
         return $"{TimeSpan.FromSeconds(Second):g}    {Slow} quadros lentos    "+string.Join("    ",values);
     }

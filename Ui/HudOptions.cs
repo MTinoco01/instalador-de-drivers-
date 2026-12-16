@@ -9,6 +9,9 @@ namespace Ui;
 public partial class MainWindow
 {
     bool compactFloat;
+    string? overlayGamePath;
+    bool MinimalSession=>gaming.AutoMinimal&&sessionPid!=0;
+    HudMetric SessionMetrics=>gaming.GameMetrics.GetValueOrDefault(overlayGamePath??"",gaming.Metrics);
     HudOptions hudStyle=new();
     string[] hudLines=["","",""];
     string hudWarning="",hudCompact="";
@@ -111,10 +114,11 @@ public partial class MainWindow
         hudText.MaxWidth=gaming.CompactStats?SystemParameters.WorkArea.Width*.96:Math.Min(750,SystemParameters.WorkArea.Width*.8);
         hudText.TextWrapping=gaming.CompactStats?TextWrapping.NoWrap:TextWrapping.Wrap;
         hudText.Foreground=hudWarning.Length>0?Brushes.Salmon:hudStyle.Color switch{1=>Brushes.LightGreen,2=>Brushes.SkyBlue,3=>Appearance.Accent,_=>Brushes.White};
-        var line=gaming.CustomMetrics&&hudStyle.Mode!=0?Values(gaming.Metrics):
+        var line=gaming.GameMetrics.ContainsKey(overlayGamePath??"")?Values(SessionMetrics):
+            MinimalSession?hudLines[0]:gaming.CustomMetrics&&hudStyle.Mode!=0?Values(gaming.Metrics):
             gaming.CompactStats?hudCompact:hudLines[hudStyle.Mode];
         hudText.Text=(string.IsNullOrWhiteSpace(line)?"Aguardando dados":line)+(hudWarning.Length>0?"\n"+hudWarning:"");
-        hudGraph.Visibility=gaming.Metrics.HasFlag(HudMetric.Fps)&&!gaming.CompactStats&&hudStyle.Mode==2&&hudStyle.Chart&&hudTimes.Length>1?Visibility.Visible:Visibility.Collapsed;
+        hudGraph.Visibility=!MinimalSession&&SessionMetrics.HasFlag(HudMetric.Fps)&&!gaming.CompactStats&&hudStyle.Mode==2&&hudStyle.Chart&&hudTimes.Length>1?Visibility.Visible:Visibility.Collapsed;
         if(hudGraph.Visibility==Visibility.Visible){
             hudGraph.Margin=new Thickness(12,0,12,8);hudGraph.Height=38;hudGraph.Width=240;
             hudGraph.Stroke=hudText.Foreground;hudGraph.StrokeThickness=1.5;

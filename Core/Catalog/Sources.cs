@@ -9,11 +9,49 @@ namespace Core;
 public record Offer(string Id,int Revision,string Title,string? Hardware,string? Provider,bool Downloaded,DateOnly? DriverDate=null);
 public static class WindowsUpdates
 {
+    // O WUA aceita callbacks de automação com DISPID 0. Consulte as métricas
+    // no mesmo thread que criou o job para não acessar a interface pelo callback.
+    [ComVisible(true),ClassInterface(ClassInterfaceType.AutoDispatch)]
+    public sealed class DownloadCallback
+    {
+        [DispId(0)] public void Invoke(object job,object args){}
+    }
+    internal static object DownloadUpdate(dynamic downloader,IProgress<TransferProgress>? transfer)
+    {
+        if(transfer==null)return downloader.Download();
+        var callback=new DownloadCallback();
+        dynamic job;
+        try{job=downloader.BeginDownload(callback,callback,null);}
+        catch(COMException ex) when(ex.HResult is unchecked((int)0x80004001) or unchecked((int)0x80004002) or unchecked((int)0x80070057)){
+            // Sem suporte à chamada assíncrona ou aos callbacks de automação.
+            return downloader.Download();
+        }
+        try{
+            var meter=new TransferMeter(transfer);
+            var started=Environment.TickCount64;
+            while(!(bool)job.IsCompleted){
+                if(Environment.TickCount64-started>1800000){
+                    job.RequestAbort();
+                    throw new TimeoutException("O Windows Update excedeu 30 minutos de download.");
+                }
+                try{
+                    dynamic info=job.GetProgress();
+                    try{meter.Report((long)info.TotalBytesDownloaded,(long)info.TotalBytesToDownload);}
+                    finally{if(Marshal.IsComObject(info))Marshal.ReleaseComObject(info);}
+                }catch(COMException){ /* O progresso pode ficar indisponível entre etapas. */ }
+                Thread.Sleep(250);
+            }
+            return downloader.EndDownload(job);
+        }finally{
+            try{job.CleanUp();}
+            finally{if(Marshal.IsComObject(job))Marshal.ReleaseComObject(job);}
+        }
+    }
     static dynamic Com(string name)=>Activator.CreateInstance(Type.GetTypeFromProgID(name,true)!)!;
     // O cache e a política de origem pertencem ao WUA. Nunca muda WSUS, serviço ou política do host.
     public static Offer[] Search(bool online=true)=>Run(null,online).Offers;
-    public static string Fetch(Offer selected)=>Run(selected,true).Folder??throw new InvalidOperationException("Oferta não disponível.");
-    static (Offer[] Offers,string? Folder) Run(Offer? selected,bool online)
+    public static string Fetch(Offer selected,IProgress<TransferProgress>? transfer=null,IProgress<string>? stage=null)=>Run(selected,true,transfer,stage).Folder??throw new InvalidOperationException("Oferta não disponível.");
+    static (Offer[] Offers,string? Folder) Run(Offer? selected,bool online,IProgress<TransferProgress>? transfer=null,IProgress<string>? stage=null)
     {
         var owned=new Stack<object>();
         dynamic Keep(object x){owned.Push(x);return x;}
@@ -51,11 +89,13 @@ public static class WindowsUpdates
                     collection.Add(update);
                     dynamic downloader=Keep(session.CreateUpdateDownloader());
                     downloader.Updates=collection;
-                    dynamic receipt=Keep(downloader.Download());
+                    stage?.Report("Baixando pelo Windows Update");
+                    dynamic receipt=Keep(DownloadUpdate((object)downloader,transfer));
                     if((int)receipt.ResultCode!=2 || !(bool)update.IsDownloaded) throw new IOException("Download WUA incompleto.");
                 }
                 string folder=Path.Combine(Storage.UserRoot,"WUA",Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(folder);
+                stage?.Report("Copiando do cache do Windows");
                 update.CopyFromCache(folder,true);
                 return (offers.ToArray(),folder);
             }

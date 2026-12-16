@@ -23,7 +23,8 @@ public partial class MainWindow
         public Device Device=>Choice.Device;
         public bool CanUpdate=>Choice.CanUpdate;
         public bool Review=>!CanUpdate && (Choice.Local!=null || Choice.Windows!=null || Choice.Catalog!=null);
-        public string Caption=>CanUpdate?"Atualizar":Review && Choice.Local==null?"Verificar":"Detalhes";
+        public string Caption=>CanUpdate?(Choice.Local!=null?"Instalar":Provisioned?"Atualizar":"Baixar"):
+            Review && Choice.Local==null?"Verificar":"Detalhes";
         public string Subtitle=>Device.ActiveProblem is uint code?$"Problema do Windows · {code}":
             Device.Provider??Device.Manufacturer??Device.ClassName??"";
         public string Installed=>Device.DriverVersion??(Device.InfPath==null?"Sem driver":"Não informada");
@@ -53,7 +54,7 @@ public partial class MainWindow
     {
         if(driverLines.Any(r=>r.CanUpdate))
             return Provisioned?"Confira o pacote e autorize a instalação ao clicar em Atualizar.":
-                "Na prévia, use Atualizar para consultar o Windows ou conferir os requisitos da edição protegida.";
+                "Use Baixar para verificar o pacote. A instalação requer a edição protegida.";
         if(driverLines.Any(r=>r.Review && r.Choice.Local==null))return "Use Verificar para conferir se o pacote serve para o seu dispositivo.";
         return scanOnline?"Nenhuma versão mais recente nas fontes consultadas.":"Ative a pesquisa online e clique em Novo scan para ampliar a busca.";
     }
@@ -125,11 +126,11 @@ public partial class MainWindow
                     choice.Local.Summary,DescribeMatch(new(device,choice.Local)),warning:true).ShowDialog();
                 return;
             }
-            if(line.CanUpdate && Requirements(ActionKind.Install) is {Length:>0} missing){
+            if(choice.Local!=null && Requirements(ActionKind.Install) is {Length:>0} missing){
                 var reason=Provisioned?string.Join("\n",missing):
                     "A prévia não instala drivers. A instalação pelo aplicativo exige a edição protegida com o auxiliar administrativo.";
                 ScanHint.Text=reason;
-                if(choice.Windows!=null){
+                if(!Provisioned){
                     if(Ask($"{line.Description}\n{line.Installed} → {line.Latest}\n\n{reason}\n\nAbrir as atualizações opcionais do Windows para procurar esse driver?"))
                         Process.Start(new ProcessStartInfo("ms-settings:windowsupdate-optionalupdates"){UseShellExecute=true});
                 }
@@ -138,7 +139,8 @@ public partial class MainWindow
                 return;
             }
             if(choice.Local==null){
-                if(!Ask($"{device.Name}\n{line.Detail}\n\nBaixar o pacote de {line.Source} e verificar a compatibilidade?\nA instalação exige outra confirmação."))return;
+                var next=Provisioned?"A instalação exige outra confirmação.":"A prévia apenas baixa e verifica o pacote.";
+                if(!Ask($"{device.Name}\n{line.Detail}\n\nBaixar o pacote de {line.Source} e verificar a compatibilidade?\n{next}"))return;
                 ScanHint.Text="Baixando e verificando o pacote…";
                 var reports=await FetchDriver(line);
                 if(stop.IsCancellationRequested)return;
@@ -156,6 +158,11 @@ public partial class MainWindow
                 }
                 if(!line.CanUpdate || verified.Version!=choice.Version){
                     ScanHint.Text=$"O pacote indica a versão {verified.Version}. Confira a lista antes de atualizar.";return;
+                }
+                if(Requirements(ActionKind.Install) is {Length:>0} blocked){
+                    ScanHint.Text=$"Versão {verified.Version} baixada e verificada. "+(Provisioned?string.Join(" ",blocked):
+                        "Para instalar, use a edição protegida ou consulte as atualizações opcionais do Windows.");
+                    return;
                 }
                 choice=verified;
             }

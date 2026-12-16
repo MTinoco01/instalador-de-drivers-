@@ -6,6 +6,20 @@ using System.Text.Json;
 
 namespace Core;
 
+public readonly record struct TransferProgress(long Received,long? Total,double BytesPerSecond)
+{
+    public double? Percent=>Total is >0?Math.Clamp(100d*Received/Total.Value,0,100):null;
+}
+
+internal sealed class TransferMeter(IProgress<TransferProgress>? sink,long offset=0)
+{
+    readonly long start=Environment.TickCount64;
+    public void Report(long bytes,long? total){
+        long elapsed=Environment.TickCount64-start;
+        sink?.Report(new(bytes,total>0?total:null,elapsed>0?Math.Max(0,bytes-offset)*1000d/elapsed:0));
+    }
+}
+
 public static class Download
 {
     static readonly HttpClient Http=new(new HttpClientHandler {AllowAutoRedirect=false,UseCookies=false,
@@ -54,7 +68,7 @@ public static class Download
         await response.Content.LoadIntoBufferAsync(12*1024*1024,ct);
         return await response.Content.ReadAsStringAsync(ct);
     }
-    public static Task<string> FileAsync(string url,string? expected,CancellationToken ct,IProgress<string>? progress=null)=>
+    public static Task<string> FileAsync(string url,string? expected,CancellationToken ct,IProgress<TransferProgress>? progress=null)=>
         Fetch(Http,Storage.UserRoot,url,expected,ct,progress);
 
     // Um ETag é válido no recurso que o emitiu. Um redirecionamento pode mudar entre tentativas.
@@ -67,7 +81,7 @@ public static class Download
         return (lines[0],tag.ToString());
     }
 
-    internal static async Task<string> Fetch(HttpClient http,string root,string url,string? expected,CancellationToken ct,IProgress<string>? progress=null)
+    internal static async Task<string> Fetch(HttpClient http,string root,string url,string? expected,CancellationToken ct,IProgress<TransferProgress>? progress=null)
     {
         ct.ThrowIfCancellationRequested();
         var source=Official(url);
@@ -107,17 +121,19 @@ public static class Download
                 if(response.Headers.ETag is {IsWeak:false} strong)
                     Manifests.Atomic(tag,Encoding.UTF8.GetBytes(opened.Resource+"\n"+strong));
                 using var input=await response.Content.ReadAsStreamAsync(ct);
+                var meter=new TransferMeter(progress,offset);
                 byte[] b=new byte[65536];long n=offset,next=0;
                 for(int k;(k=await input.ReadAsync(b,ct))>0;)
                 {
                     if((n+=k)>Archives.MaxBytes || n>total) throw new InvalidDataException("Limite excedido.");
                     await output.WriteAsync(b.AsMemory(0,k),ct);
                     if(progress!=null && (Environment.TickCount64>=next || n==total)){
-                        progress.Report(total.HasValue?$"Download {n*100/total.Value}%":$"{n/1048576d:F1} MiB");
+                        meter.Report(n,total);
                         next=Environment.TickCount64+200;
                     }
                 }
                 if(n==0 || (total!=null && n!=total)) throw new EndOfStreamException();
+                if(total==null)meter.Report(n,null);
                 output.Flush(true);
             }
             string actual=Archives.Sha(part);

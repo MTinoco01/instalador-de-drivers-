@@ -20,15 +20,40 @@ public partial class MainWindow
     {
         var token=queueStop?.Token??stop.Token;
         bool active=true;
-        Stage(line,"Baixando pacote");
-        var progress=new Progress<string>(text=>{if(active)Stage(line,text);});
+        void Phase(string text){
+            if(!active)return;
+            Stage(line,text);
+            TransferLabel.Text=text+" | "+line.Device.Name;
+            ScanProgress.IsIndeterminate=true;
+            ScanProgress.Value=0;
+        }
+        TransferLabel.Visibility=Visibility.Visible;
+        Phase("Preparando download");
+        var progress=new Progress<string>(Phase);
+        var transfer=new Progress<TransferProgress>(p=>{
+            if(!active)return;
+            var percent=p.Percent;
+            ScanProgress.IsIndeterminate=!percent.HasValue;
+            ScanProgress.Value=percent??0;
+            var caption=percent.HasValue?$"Baixando {Math.Floor(percent.Value)}%":"Baixando";
+            Stage(line,caption);
+            static string Size(double bytes)=>bytes>=1000000?$"{bytes/1000000:F1} MB":$"{bytes/1000:F1} KB";
+            var total=p.Total.HasValue?" de "+Size(p.Total.Value):"";
+            var rate=p.BytesPerSecond>0?" | "+Size(p.BytesPerSecond)+"/s":"";
+            TransferLabel.Text=$"{caption} | {Size(p.Received)}{total}{rate} | {line.Device.Name}";
+        });
         try{
             var reports=line.Choice.Windows is UpdateRow update?
-                await Task.Run(()=>IsolatedImport.Wua(update.Offer,progress),token):
-                await Task.Run(()=>IsolatedImport.CatalogUpdate(line.Choice.Catalog!.Package!.Value,token,progress),token);
+                await Task.Run(()=>IsolatedImport.Wua(update.Offer,progress,transfer),token):
+                await Task.Run(()=>IsolatedImport.CatalogUpdate(line.Choice.Catalog!.Package!.Value,token,progress,transfer),token);
             token.ThrowIfCancellationRequested();
             Stage(line,"Verificando INF");return reports;
-        }finally{active=false;}
+        }finally{
+            active=false;
+            TransferLabel.Visibility=Visibility.Collapsed;
+            ScanProgress.IsIndeterminate=true;
+            ScanProgress.Value=0;
+        }
     }
 
     async void UpdateAllClick(object sender,RoutedEventArgs e)

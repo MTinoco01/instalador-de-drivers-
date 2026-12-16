@@ -68,6 +68,18 @@ static class GamingCases
         string[] profiles=["Leve","Equilibrado","Desempenho","Econômico","Extremo","Inteligente","Personalizado","Só medir","Competitivo"];
         GameLog fast=log with{Title=game.Title,Mode=profiles[1],Average=92,Low=81};
         GameLog unstable=fast with{Mode=profiles[2],Average=110,Low=25};
+        Check((game with{LauncherId="480"}).LaunchUri=="steam://rungameid/480" &&
+            (game with{Store="Epic",LauncherId="demo?flag"}).LaunchUri==null,"identificadores de launcher");
+        Check(oldUi.Protected("SPOTIFY")&&oldUi.Protected("discord"),"proteção de aplicativos");
+        var beforeDriver=fast with{GamePath=game.Path,DisplayDriver="1",Start=fast.Start.AddDays(-1)};
+        var afterDriver=fast with{GamePath=game.Path,DisplayDriver="2",Average=64};
+        Check(GameInsights.Compare([beforeDriver,beforeDriver,afterDriver,afterDriver],afterDriver).Contains("troca"),"alerta de queda após driver");
+        Check(GameInsights.Compare([beforeDriver,afterDriver],afterDriver)=="","dados insuficientes para driver");
+        var measure=afterDriver with{Mode="Só medir",Average=52};
+        Check(GameInsights.Compare([measure,afterDriver],afterDriver).Contains("1% low"),"benchmark automático");
+        var spike=new Moment(20,40,80,50,96,null,4,null,null,63,74);
+        Check(GameInsights.Pressure(spike)=="VRAM"&&spike.Context().Contains("74"),"contexto das travadas");
+        Check(new GameData{ArchivedSeconds={[game.Path]=120},History=[afterDriver]}.Played(game).TotalSeconds==210,"tempo acumulado");
         var runs=new[]{fast,fast,unstable,unstable};
         Check(Autopilot.Choose(runs,game,profiles,90).Mode==1,"priorizar estabilidade");
         Check(Autopilot.Choose(runs.Take(3),game,profiles,90).Mode==5,"não inventar perfil com dados insuficientes");

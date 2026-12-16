@@ -7,13 +7,19 @@ namespace Core;
 
 public record GameEntry(string Title,string Store,string Path,bool FileOnly=false,string? Artwork=null)
 {
+    public string? LauncherId {get;init;}
+    public string? LaunchUri=>Store switch{
+        "Steam" when uint.TryParse(LauncherId,out var id)&&id>0=>$"steam://rungameid/{id}",
+        "Epic" when LauncherId!=null&&Regex.IsMatch(LauncherId,@"\A[a-zA-Z0-9_-]{1,160}\z")=>
+            $"com.epicgames.launcher://apps/{LauncherId}?action=launch&silent=true",
+        _=>null};
     public bool Matches(string path)=>FileOnly?Path.Equals(path,StringComparison.OrdinalIgnoreCase):
         path.StartsWith(Path.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
     public override string ToString()=>$"{Title}  ·  {Store}";
 }
 public record GameRule(int Mode,bool Auto,bool Quiet,bool Power,bool Priority,bool Overlay);
 public record GameLog(DateTimeOffset Start,string Title,string Mode,int Seconds,string[] Apps,double? Average,double? Low,
-    double? CpuPeak,double? GpuPeak,double? RamPeak,double? VramPeak,string Network,double? CpuUsage=null,double? GpuUsage=null,int? SlowFrames=null,bool? Thermal=null,SessionAnalysis? Analysis=null,ExitReport? Exit=null,string? GamePath=null)
+    double? CpuPeak,double? GpuPeak,double? RamPeak,double? VramPeak,string Network,double? CpuUsage=null,double? GpuUsage=null,int? SlowFrames=null,bool? Thermal=null,SessionAnalysis? Analysis=null,ExitReport? Exit=null,string? GamePath=null,string? DisplayDriver=null)
 {
     public override string ToString()=>$"{Title} · {Mode} · {Start.LocalDateTime:g} · {TimeSpan.FromSeconds(Seconds):g}";
 }
@@ -51,6 +57,15 @@ public class GameData
     public int Theme {get;set;}
     public bool Weekly {get;set;}
     public DateTime Reviewed {get;set;}
+    public List<string> HiddenGames {get;set;}=[];
+    public List<string> ProtectedApps {get;set;}=["Discord","Spotify"];
+    public Dictionary<string,long> ArchivedSeconds {get;set;}=new();
+    public Dictionary<string,HudMetric> GameMetrics {get;set;}=new();
+    public bool UseStore {get;set;}=true;
+    public bool AutoMinimal {get;set;}
+    public bool Protected(string name)=>ProtectedApps.Contains(name,StringComparer.OrdinalIgnoreCase);
+    public TimeSpan Played(GameEntry g)=>TimeSpan.FromSeconds(ArchivedSeconds.GetValueOrDefault(g.Path)+
+        History.Where(h=>Core.Autopilot.Matches(h,g)).Sum(h=>(long)h.Seconds));
     public List<string> Favorites {get;set;}=[];
     public Dictionary<string,string> Covers {get;set;}=new();
     public Dictionary<string,string> Launchers {get;set;}=new();
@@ -64,6 +79,7 @@ public class GameData
     {
         if(!File.Exists(Location))return new();
         var data=JsonSerializer.Deserialize<GameData>(File.ReadAllBytes(Location))??throw new InvalidDataException();
+        data.HiddenGames??=[];data.ProtectedApps??=[];data.ArchivedSeconds??=new();data.GameMetrics??=new();
         data.Panels??=new();data.Themes??=new();
         data.Metrics&=HudMetric.All;
         if(data.Metrics==0)data.Metrics=HudMetric.All;
@@ -75,6 +91,8 @@ public class GameData
     }
     public void Save()
     {
+        foreach(var old in History.SkipLast(150))
+            if(old.GamePath is string path)ArchivedSeconds[path]=ArchivedSeconds.GetValueOrDefault(path)+old.Seconds;
         History=History.TakeLast(150).ToList();
         Manifests.Atomic(Location,JsonSerializer.SerializeToUtf8Bytes(this));
     }
@@ -86,11 +104,11 @@ public class GameData
         {
             try{action();}catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException){}
         }
-        void Add(string name,string store,string path,string? artwork=null)
+        void Add(string name,string store,string path,string? artwork=null,string? launcherId=null)
         {
             if(string.IsNullOrWhiteSpace(name)||!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||!Directory.Exists(path))return;
             path=Path.GetFullPath(path);
-            if(path!=Path.GetPathRoot(path))games.Add(new(name,store,path,false,artwork));
+            if(path!=Path.GetPathRoot(path))games.Add(new GameEntry(name,store,path,false,artwork){LauncherId=launcherId});
         }
         Try(()=>{
             var steam=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam","SteamPath",null) as string??
@@ -110,15 +128,16 @@ public class GameData
                     if(uint.TryParse(Field(body,"appid"),out var id)&&!steam.StartsWith(@"\\")){
                         var cache=Path.Combine(steam,"appcache","librarycache");
                         art=new[]{Path.Combine(cache,id.ToString(),"library_600x900.jpg"),Path.Combine(cache,id+"_library_600x900.jpg"),
-                            Path.Combine(cache,id.ToString(),"header.jpg")}.FirstOrDefault(File.Exists);
+                            Path.Combine(cache,id.ToString(),"library_600x900.png"),Path.Combine(cache,id.ToString(),"header.jpg")}.FirstOrDefault(File.Exists);
                         if(art==null)Try(()=>{
                             var folder=Path.Combine(cache,id.ToString());
-                            art=Directory.EnumerateFiles(folder,"*.jpg",new EnumerationOptions{
+                            art=Directory.EnumerateFiles(folder,"*",new EnumerationOptions{
                                 RecurseSubdirectories=true,MaxRecursionDepth=1,AttributesToSkip=FileAttributes.ReparsePoint})
-                                .Take(80).FirstOrDefault(path=>Path.GetFileName(path).Contains("600x900",StringComparison.OrdinalIgnoreCase));
+                                .Take(80).FirstOrDefault(path=>Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" &&
+                                    Path.GetFileName(path).Contains("600x900",StringComparison.OrdinalIgnoreCase));
                         });
                     }
-                    Add(Field(body,"name"),"Steam",Path.Combine(root,"steamapps","common",dir),art);
+                    Add(Field(body,"name"),"Steam",Path.Combine(root,"steamapps","common",dir),art,Field(body,"appid"));
                 });
             });
         });
@@ -127,7 +146,18 @@ public class GameData
             foreach(var file in Directory.EnumerateFiles(manifests,"*.item"))Try(()=>{
                 using var doc=JsonDocument.Parse(File.ReadAllBytes(file));
                 var r=doc.RootElement;
-                Add(r.GetProperty("DisplayName").GetString()??"","Epic",r.GetProperty("InstallLocation").GetString()??"");
+                Add(r.GetProperty("DisplayName").GetString()??"","Epic",r.GetProperty("InstallLocation").GetString()??"",null,
+                    r.TryGetProperty("AppName",out var app)?app.GetString():null);
+            });
+        });
+        Try(()=>{
+            using var registry=RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,RegistryView.Registry32);
+            using var gog=registry.OpenSubKey(@"SOFTWARE\GOG.com\Games");
+            if(gog==null)return;
+            foreach(var id in gog.GetSubKeyNames().Where(n=>ulong.TryParse(n,out _)))Try(()=>{
+                using var item=gog.OpenSubKey(id);
+                if(item?.GetValue("path") is string folder&&item.GetValue("gameName") is string name)
+                    Add(name,"GOG Games",folder,launcherId:id);
             });
         });
         foreach(var drive in DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed))

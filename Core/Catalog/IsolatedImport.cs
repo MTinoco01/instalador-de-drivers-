@@ -41,19 +41,21 @@ public static class IsolatedImport
         }
         finally {Directory.Delete(dir,true);}
     }
-    public static async Task<ImportReport[]> CatalogUpdate(Guid id,CancellationToken ct,IProgress<string>? progress=null)
+    public static async Task<ImportReport[]> CatalogUpdate(Guid id,CancellationToken ct,IProgress<string>? progress=null,IProgress<TransferProgress>? transfer=null)
     {
         var reports=new List<ImportReport>();
         foreach(var url in await MicrosoftCatalog.Links(id,ct)){
-            var path=await Download.FileAsync(url,null,ct,progress);
+            progress?.Report("Baixando pacote");
+            var path=await Download.FileAsync(url,null,ct,transfer);
             progress?.Report("Extraindo pacote");
             reports.Add(Archive(path,url));
         }
         return reports.ToArray();
     }
-    public static ImportReport[] Wua(Offer selected,IProgress<string>? progress=null)
+    public static ImportReport[] Wua(Offer selected,IProgress<string>? progress=null,IProgress<TransferProgress>? transfer=null)
     {
-        string dir=WindowsUpdates.Fetch(selected),origin="wua:"+selected.Id+"/"+selected.Revision;
+        progress?.Report("Consultando o Windows Update");
+        string dir=WindowsUpdates.Fetch(selected,transfer,progress),origin="wua:"+selected.Id+"/"+selected.Revision;
         progress?.Report("Validando arquivos");
         var files=Archives.Files(dir);
         var cabs=files.Where(p=>p.EndsWith(".cab",StringComparison.OrdinalIgnoreCase)).ToArray();
